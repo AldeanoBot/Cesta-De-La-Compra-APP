@@ -1,0 +1,923 @@
+export type ReminderTiming =
+  | 'none'
+  | 'same_day'
+  | '1_day_before'
+  | '2_days_before'
+  | '1_week_before'
+  | 'custom_hours';
+
+export type ImageSourceType = 'none' | 'upload' | 'ai' | 'preset';
+
+export interface ShoppingItem {
+  id: string;
+  name: string;
+  price: number;
+  quantity: number;
+  store: string;
+  notes: string;
+  imageUrl?: string;
+  imageSource: ImageSourceType;
+  barcode?: string;
+  buyDate?: string; // YYYY-MM-DD
+  reminderTiming: ReminderTiming;
+  customHoursBefore?: number;
+  selected: boolean;
+  purchased: boolean;
+  category: string;
+  createdAt: string;
+}
+
+export interface StoreOffer {
+  id: string;
+  store: string;
+  title: string;
+  originalPrice: number;
+  offerPrice: number;
+  discountLabel: string;
+  validUntil: string;
+  category: string;
+  barcode?: string;
+  imageUrl?: string;
+  notes?: string;
+}
+
+export interface RankedOffer extends StoreOffer {
+  matchesUserStore: boolean;
+  savingsEuro: number;
+  savingsPercent: number;
+}
+
+export interface CartTotals {
+  totalAll: number;
+  totalSelected: number;
+  selectedCount: number;
+  totalCount: number;
+  totalUnits: number;
+  selectedUnits: number;
+  byStore: Record<
+    string,
+    {
+      total: number;
+      selectedTotal: number;
+      count: number;
+      selectedCount: number;
+    }
+  >;
+}
+
+export interface DueAlertItem {
+  item: ShoppingItem;
+  reminderDate: Date;
+  buyDateObj: Date;
+  status: 'overdue' | 'due_now' | 'upcoming_soon';
+  hoursUntilReminder: number;
+  reminderLabel: string;
+}
+
+export interface BarcodeCatalogEntry {
+  barcode: string;
+  name: string;
+  price: number;
+  store: string;
+  category: string;
+  notes: string;
+  imageUrl?: string;
+}
+
+export interface AiIllustrationSpec {
+  title: string;
+  category: string;
+  primaryColor: string;
+  secondaryColor: string;
+  accentColor: string;
+  motif: 'bottle' | 'bag' | 'box' | 'fruit' | 'dairy' | 'bakery' | 'clean' | 'basket';
+}
+
+export const DEFAULT_STORES = [
+  'Mercadona',
+  'Carrefour',
+  'Lidl',
+  'Aldi',
+  'Dia',
+  'Alcampo',
+  'El Corte Inglés',
+  'Eroski',
+  'Consum',
+  'Frutería local',
+];
+
+export const PRODUCT_CATEGORIES = [
+  'Despensa',
+  'Frescos y Fruta',
+  'Lácteos y Bebidas',
+  'Carnes y Pescado',
+  'Panadería y Café',
+  'Limpieza y Hogar',
+  'Higiene Personal',
+  'Otros',
+];
+
+export const BARCODE_CATALOG: Record<string, BarcodeCatalogEntry> = {
+  '8480000105011': {
+    barcode: '8480000105011',
+    name: 'Aceite de Oliva Virgen Extra 1L',
+    price: 8.95,
+    store: 'Mercadona',
+    category: 'Despensa',
+    notes: 'Botella cristal 1L · Cosecha nacional',
+    imageUrl: '/src/assets/images/product_olive_oil_1797957211210.jpg',
+  },
+  '8410076472113': {
+    barcode: '8410076472113',
+    name: 'Café en Grano Tueste Natural 500g',
+    price: 5.45,
+    store: 'Carrefour',
+    category: 'Panadería y Café',
+    notes: '100% Arábica · Ideal cafetera espresso',
+    imageUrl: '/src/assets/images/product_coffee_beans_1797957211378.jpg',
+  },
+  '8422245011902': {
+    barcode: '8422245011902',
+    name: 'Bebida de Avena Barista 1L',
+    price: 1.65,
+    store: 'Lidl',
+    category: 'Lácteos y Bebidas',
+    notes: 'Sin azúcares añadidos · Pack ahorro',
+    imageUrl: '/src/assets/images/product_oat_milk_1797957214234.jpg',
+  },
+  '8436012345678': {
+    barcode: '8436012345678',
+    name: 'Fresón de Huelva Caja 500g',
+    price: 2.79,
+    store: 'Aldi',
+    category: 'Frescos y Fruta',
+    notes: 'Temporada · Revisar madurez',
+    imageUrl: '/src/assets/images/product_berries_box_1797957212451.jpg',
+  },
+  '5449000000996': {
+    barcode: '5449000000996',
+    name: 'Refresco Cola Original 2L',
+    price: 2.15,
+    store: 'Carrefour',
+    category: 'Lácteos y Bebidas',
+    notes: 'Botella familiar 2 litros',
+  },
+  '8410128010124': {
+    barcode: '8410128010124',
+    name: 'Leche Entera Clásica 1L (Pack 6)',
+    price: 6.3,
+    store: 'Mercadona',
+    category: 'Lácteos y Bebidas',
+    notes: '1,05 €/litro en pack',
+  },
+  '8480000234896': {
+    barcode: '8480000234896',
+    name: 'Detergente Líquido Marsella 40 lavados',
+    price: 4.85,
+    store: 'Mercadona',
+    category: 'Limpieza y Hogar',
+    notes: 'Garrafa 3 litros',
+  },
+  '4056489123456': {
+    barcode: '4056489123456',
+    name: 'Pan Integral de Masa Madre 450g',
+    price: 1.89,
+    store: 'Lidl',
+    category: 'Panadería y Café',
+    notes: 'Horneado diario',
+  },
+};
+
+export function toCents(value: number): number {
+  if (!Number.isFinite(value) || value < 0) return 0;
+  return Math.round(value * 100);
+}
+
+export function fromCents(cents: number): number {
+  return Math.round(cents) / 100;
+}
+
+export function formatEuro(amount: number): string {
+  const safe = Number.isFinite(amount) ? amount : 0;
+  return `${safe.toFixed(2).replace('.', ',')} €`;
+}
+
+export function calculateCartTotals(items: ShoppingItem[]): CartTotals {
+  let totalAllCents = 0;
+  let totalSelectedCents = 0;
+  let selectedCount = 0;
+  let totalUnits = 0;
+  let selectedUnits = 0;
+  const byStoreCents: Record<
+    string,
+    { totalCents: number; selectedCents: number; count: number; selectedCount: number }
+  > = {};
+
+  for (const item of items) {
+    const qty = Math.max(1, Math.floor(Number(item.quantity) || 1));
+    const unitCents = toCents(Number(item.price) || 0);
+    const lineCents = unitCents * qty;
+    const storeKey = (item.store || 'Sin tienda').trim() || 'Sin tienda';
+
+    if (!byStoreCents[storeKey]) {
+      byStoreCents[storeKey] = {
+        totalCents: 0,
+        selectedCents: 0,
+        count: 0,
+        selectedCount: 0,
+      };
+    }
+
+    totalAllCents += lineCents;
+    totalUnits += qty;
+    byStoreCents[storeKey].totalCents += lineCents;
+    byStoreCents[storeKey].count += 1;
+
+    if (item.selected) {
+      totalSelectedCents += lineCents;
+      selectedCount += 1;
+      selectedUnits += qty;
+      byStoreCents[storeKey].selectedCents += lineCents;
+      byStoreCents[storeKey].selectedCount += 1;
+    }
+  }
+
+  const byStore: CartTotals['byStore'] = {};
+  for (const [store, data] of Object.entries(byStoreCents)) {
+    byStore[store] = {
+      total: fromCents(data.totalCents),
+      selectedTotal: fromCents(data.selectedCents),
+      count: data.count,
+      selectedCount: data.selectedCount,
+    };
+  }
+
+  return {
+    totalAll: fromCents(totalAllCents),
+    totalSelected: fromCents(totalSelectedCents),
+    selectedCount,
+    totalCount: items.length,
+    totalUnits,
+    selectedUnits,
+    byStore,
+  };
+}
+
+export interface StoreProductGroup {
+  storeKey: string;
+  store: string;
+  items: ShoppingItem[];
+  totalAll: number;
+  totalSelected: number;
+  selectedCount: number;
+  totalCount: number;
+  selectedUnits: number;
+  totalUnits: number;
+}
+
+export function groupItemsByStore(
+  items: ShoppingItem[],
+  unassignedLabel = 'Sin lugar',
+  registeredStores: string[] = []
+): StoreProductGroup[] {
+  const buckets = new Map<
+    string,
+    {
+      store: string;
+      items: ShoppingItem[];
+      allCents: number;
+      selectedCents: number;
+      selectedCount: number;
+      selectedUnits: number;
+      totalUnits: number;
+      isUnassigned: boolean;
+    }
+  >();
+
+  for (const rawStore of registeredStores) {
+    const cleanStore = (rawStore || '').trim();
+    if (!cleanStore || cleanStore.toLowerCase() === unassignedLabel.toLowerCase()) {
+      continue;
+    }
+    const storeKey = cleanStore.toLowerCase();
+    if (!buckets.has(storeKey)) {
+      buckets.set(storeKey, {
+        store: cleanStore,
+        items: [],
+        allCents: 0,
+        selectedCents: 0,
+        selectedCount: 0,
+        selectedUnits: 0,
+        totalUnits: 0,
+        isUnassigned: false,
+      });
+    }
+  }
+
+  for (const item of items) {
+    const cleanStore = (item.store || '').trim();
+    const isUnassigned = !cleanStore || cleanStore.toLowerCase() === unassignedLabel.toLowerCase();
+    const storeKey = isUnassigned ? '__unassigned__' : cleanStore.toLowerCase();
+    const displayStore = isUnassigned ? unassignedLabel : cleanStore;
+
+    let bucket = buckets.get(storeKey);
+    if (!bucket) {
+      bucket = {
+        store: displayStore,
+        items: [],
+        allCents: 0,
+        selectedCents: 0,
+        selectedCount: 0,
+        selectedUnits: 0,
+        totalUnits: 0,
+        isUnassigned,
+      };
+      buckets.set(storeKey, bucket);
+    }
+
+    const qty = Math.max(1, Math.floor(Number(item.quantity) || 1));
+    const lineCents = toCents(Number(item.price) || 0) * qty;
+
+    bucket.items.push(item);
+    bucket.allCents += lineCents;
+    bucket.totalUnits += qty;
+    if (item.selected) {
+      bucket.selectedCents += lineCents;
+      bucket.selectedCount += 1;
+      bucket.selectedUnits += qty;
+    }
+  }
+
+  return Array.from(buckets.entries())
+    .sort(([, a], [, b]) => {
+      if (a.isUnassigned !== b.isUnassigned) return a.isUnassigned ? 1 : -1;
+      return a.store.localeCompare(b.store, 'es', { sensitivity: 'base' });
+    })
+    .map(([storeKey, bucket]) => ({
+      storeKey,
+      store: bucket.store,
+      items: bucket.items,
+      totalAll: fromCents(bucket.allCents),
+      totalSelected: fromCents(bucket.selectedCents),
+      selectedCount: bucket.selectedCount,
+      totalCount: bucket.items.length,
+      selectedUnits: bucket.selectedUnits,
+      totalUnits: bucket.totalUnits,
+    }));
+}
+
+export function computeReminderDate(
+  buyDate: string | undefined,
+  timing: ReminderTiming,
+  customHoursBefore?: number
+): Date | null {
+  if (!buyDate || timing === 'none') return null;
+  const parts = buyDate.split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) return null;
+  const [year, month, day] = parts;
+  // Anchor shopping day at 09:00 local time
+  const target = new Date(year, month - 1, day, 9, 0, 0, 0);
+  if (Number.isNaN(target.getTime())) return null;
+
+  let offsetHours = 0;
+  switch (timing) {
+    case 'same_day':
+      offsetHours = 0;
+      break;
+    case '1_day_before':
+      offsetHours = 24;
+      break;
+    case '2_days_before':
+      offsetHours = 48;
+      break;
+    case '1_week_before':
+      offsetHours = 24 * 7;
+      break;
+    case 'custom_hours':
+      offsetHours = Math.max(1, Number(customHoursBefore) || 12);
+      break;
+  }
+
+  return new Date(target.getTime() - offsetHours * 3600 * 1000);
+}
+
+export function formatReminderTimingLabel(
+  timing: ReminderTiming,
+  customHoursBefore?: number
+): string {
+  switch (timing) {
+    case 'none':
+      return 'Sin alerta';
+    case 'same_day':
+      return 'El mismo día (09:00)';
+    case '1_day_before':
+      return '1 día antes';
+    case '2_days_before':
+      return '2 días antes';
+    case '1_week_before':
+      return '1 semana antes';
+    case 'custom_hours':
+      return `${Math.max(1, customHoursBefore || 12)} horas antes`;
+  }
+}
+
+export function getDueAlerts(items: ShoppingItem[], now: Date = new Date()): DueAlertItem[] {
+  const alerts: DueAlertItem[] = [];
+  const nowMs = now.getTime();
+
+  for (const item of items) {
+    if (item.purchased || !item.buyDate || item.reminderTiming === 'none') {
+      continue;
+    }
+    const reminderDate = computeReminderDate(
+      item.buyDate,
+      item.reminderTiming,
+      item.customHoursBefore
+    );
+    if (!reminderDate) continue;
+
+    const [y, m, d] = item.buyDate.split('-').map(Number);
+    const buyDateObj = new Date(y, m - 1, d, 23, 59, 59, 999);
+    const hoursUntilReminder = (reminderDate.getTime() - nowMs) / (3600 * 1000);
+
+    let status: DueAlertItem['status'];
+    if (nowMs > buyDateObj.getTime()) {
+      status = 'overdue';
+    } else if (hoursUntilReminder <= 0) {
+      status = 'due_now';
+    } else if (hoursUntilReminder <= 72) {
+      status = 'upcoming_soon';
+    } else {
+      continue;
+    }
+
+    alerts.push({
+      item,
+      reminderDate,
+      buyDateObj,
+      status,
+      hoursUntilReminder,
+      reminderLabel: formatReminderTimingLabel(item.reminderTiming, item.customHoursBefore),
+    });
+  }
+
+  return alerts.sort((a, b) => a.reminderDate.getTime() - b.reminderDate.getTime());
+}
+
+export interface UpcomingPurchase {
+  item: ShoppingItem;
+  buyDateObj: Date;
+  daysUntilBuy: number;
+  urgencyLabel: string;
+  reminderLabel: string;
+}
+
+export function getBasketItems(items: ShoppingItem[]): {
+  toBuy: ShoppingItem[];
+  purchased: ShoppingItem[];
+} {
+  return {
+    toBuy: items.filter((item) => item.selected && !item.purchased),
+    purchased: items.filter((item) => item.purchased),
+  };
+}
+
+export function getUpcomingPurchases(
+  items: ShoppingItem[],
+  now: Date = new Date()
+): UpcomingPurchase[] {
+  const startOfToday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+    0,
+    0,
+    0,
+    0
+  );
+
+  const upcoming: UpcomingPurchase[] = [];
+  for (const item of items) {
+    if (item.purchased || !item.buyDate) continue;
+    const parts = item.buyDate.split('-').map(Number);
+    if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) continue;
+    const [y, m, d] = parts;
+    const buyDateObj = new Date(y, m - 1, d, 0, 0, 0, 0);
+    const daysUntilBuy = Math.round(
+      (buyDateObj.getTime() - startOfToday.getTime()) / (24 * 3600 * 1000)
+    );
+
+    let urgencyLabel: string;
+    if (daysUntilBuy < 0) {
+      urgencyLabel = `Atrasada (${Math.abs(daysUntilBuy)} d)`;
+    } else if (daysUntilBuy === 0) {
+      urgencyLabel = 'Comprar hoy';
+    } else if (daysUntilBuy === 1) {
+      urgencyLabel = 'Comprar mañana';
+    } else if (daysUntilBuy <= 7) {
+      urgencyLabel = `En ${daysUntilBuy} días`;
+    } else {
+      urgencyLabel = item.buyDate;
+    }
+
+    upcoming.push({
+      item,
+      buyDateObj,
+      daysUntilBuy,
+      urgencyLabel,
+      reminderLabel: formatReminderTimingLabel(
+        item.reminderTiming,
+        item.customHoursBefore
+      ),
+    });
+  }
+
+  return upcoming.sort((a, b) => a.buyDateObj.getTime() - b.buyDateObj.getTime());
+}
+
+export function rankOffersForUserStores(
+  offers: StoreOffer[],
+  items: ShoppingItem[],
+  favoriteStores: string[] = []
+): RankedOffer[] {
+  const userStores = new Set(
+    [
+      ...items.map((item) => item.store.trim().toLowerCase()),
+      ...favoriteStores.map((store) => store.trim().toLowerCase()),
+    ].filter(Boolean)
+  );
+
+  const ranked: RankedOffer[] = offers.map((offer) => {
+    const storeLower = offer.store.trim().toLowerCase();
+    const matchesUserStore = userStores.has(storeLower);
+    const origCents = toCents(offer.originalPrice);
+    const offerCents = toCents(offer.offerPrice);
+    const savingsCents = Math.max(0, origCents - offerCents);
+    const savingsPercent =
+      origCents > 0 ? Math.round((savingsCents / origCents) * 100) : 0;
+
+    return {
+      ...offer,
+      matchesUserStore,
+      savingsEuro: fromCents(savingsCents),
+      savingsPercent,
+    };
+  });
+
+  return ranked.sort((a, b) => {
+    if (a.matchesUserStore !== b.matchesUserStore) {
+      return a.matchesUserStore ? -1 : 1;
+    }
+    return b.savingsPercent - a.savingsPercent;
+  });
+}
+
+export function lookupBarcodeCatalog(rawCode: string): BarcodeCatalogEntry | null {
+  const clean = rawCode.replace(/\D/g, '');
+  if (!clean) return null;
+  if (BARCODE_CATALOG[clean]) {
+    return BARCODE_CATALOG[clean];
+  }
+  return null;
+}
+
+export function shouldAutoGenerateAiImage(draft: {
+  imageUrl?: string;
+  imageSource: ImageSourceType;
+}): boolean {
+  if (draft.imageSource === 'upload') return false;
+  if (draft.imageUrl && draft.imageSource !== 'none') return false;
+  return true;
+}
+
+export const STUDIO_PRODUCT_PHOTOS: Record<
+  'olive_oil' | 'coffee' | 'dairy' | 'berries' | 'apples' | 'bread' | 'eggs' | 'pasta' | 'salmon' | 'laundry',
+  string
+> = {
+  olive_oil: '/src/assets/images/product_olive_oil_1797957211210.jpg',
+  coffee: '/src/assets/images/product_coffee_beans_1797957211378.jpg',
+  dairy: '/src/assets/images/product_oat_milk_1797957214234.jpg',
+  berries: '/src/assets/images/product_berries_box_1797957212451.jpg',
+  apples: '/src/assets/images/product_fresh_apples_1797967241613.jpg',
+  bread: '/src/assets/images/product_artisan_bread_1797967241325.jpg',
+  eggs: '/src/assets/images/product_fresh_eggs_1797967240985.jpg',
+  pasta: '/src/assets/images/product_pasta_pantry_1797967242071.jpg',
+  salmon: '/src/assets/images/product_fresh_salmon_1797967241249.jpg',
+  laundry: '/src/assets/images/product_laundry_soap_1797967241576.jpg',
+};
+
+export function resolveRealisticProductPhotoUrl(name: string, category: string): string {
+  const lower = (name || '').toLowerCase();
+
+  if (
+    lower.includes('huevo') ||
+    lower.includes('egg') ||
+    lower.includes('tortilla')
+  ) {
+    return STUDIO_PRODUCT_PHOTOS.eggs;
+  }
+  if (
+    lower.includes('aceite') ||
+    lower.includes('vinagre') ||
+    lower.includes('salsa') ||
+    lower.includes('olive') ||
+    lower.includes('botella')
+  ) {
+    return STUDIO_PRODUCT_PHOTOS.olive_oil;
+  }
+  if (
+    lower.includes('café') ||
+    lower.includes('cafe') ||
+    lower.includes('coffee') ||
+    /\bté\b/i.test(lower) ||
+    lower.includes('cacao') ||
+    lower.includes('nescafe')
+  ) {
+    return STUDIO_PRODUCT_PHOTOS.coffee;
+  }
+  if (
+    lower.includes('pan') ||
+    lower.includes('barra') ||
+    lower.includes('hogaza') ||
+    lower.includes('croissant') ||
+    lower.includes('galleta') ||
+    lower.includes('harina') ||
+    lower.includes('bread') ||
+    lower.includes('bollo')
+  ) {
+    return STUDIO_PRODUCT_PHOTOS.bread;
+  }
+  if (
+    lower.includes('salmón') ||
+    lower.includes('salmon') ||
+    lower.includes('pescado') ||
+    lower.includes('merluza') ||
+    lower.includes('atún') ||
+    lower.includes('pollo') ||
+    lower.includes('carne') ||
+    lower.includes('ternera') ||
+    lower.includes('cerdo') ||
+    lower.includes('jamón')
+  ) {
+    return STUDIO_PRODUCT_PHOTOS.salmon;
+  }
+  if (
+    lower.includes('fresa') ||
+    lower.includes('fresón') ||
+    lower.includes('arándano') ||
+    lower.includes('frambuesa') ||
+    lower.includes('berry')
+  ) {
+    return STUDIO_PRODUCT_PHOTOS.berries;
+  }
+  if (
+    lower.includes('manzana') ||
+    lower.includes('pera') ||
+    lower.includes('plátano') ||
+    lower.includes('naranja') ||
+    lower.includes('tomate') ||
+    lower.includes('verdura') ||
+    lower.includes('fruta') ||
+    lower.includes('patata') ||
+    lower.includes('lechuga')
+  ) {
+    return STUDIO_PRODUCT_PHOTOS.apples;
+  }
+  if (
+    lower.includes('leche') ||
+    lower.includes('avena') ||
+    lower.includes('yogur') ||
+    lower.includes('queso') ||
+    lower.includes('bebida') ||
+    lower.includes('agua') ||
+    lower.includes('zumo') ||
+    lower.includes('refresco') ||
+    lower.includes('milk')
+  ) {
+    return STUDIO_PRODUCT_PHOTOS.dairy;
+  }
+  if (
+    lower.includes('detergente') ||
+    lower.includes('suavizante') ||
+    lower.includes('lejía') ||
+    lower.includes('limpia') ||
+    lower.includes('jabón') ||
+    lower.includes('champú') ||
+    lower.includes('gel') ||
+    lower.includes('papel')
+  ) {
+    return STUDIO_PRODUCT_PHOTOS.laundry;
+  }
+  if (
+    lower.includes('pasta') ||
+    lower.includes('espagueti') ||
+    lower.includes('macarrón') ||
+    lower.includes('arroz') ||
+    lower.includes('lenteja') ||
+    lower.includes('garbanzo')
+  ) {
+    return STUDIO_PRODUCT_PHOTOS.pasta;
+  }
+
+  switch (category) {
+    case 'Frescos y Fruta':
+      return STUDIO_PRODUCT_PHOTOS.apples;
+    case 'Lácteos y Bebidas':
+      return STUDIO_PRODUCT_PHOTOS.dairy;
+    case 'Carnes y Pescado':
+      return STUDIO_PRODUCT_PHOTOS.salmon;
+    case 'Panadería y Café':
+      return STUDIO_PRODUCT_PHOTOS.bread;
+    case 'Limpieza y Hogar':
+    case 'Higiene Personal':
+      return STUDIO_PRODUCT_PHOTOS.laundry;
+    default:
+      return STUDIO_PRODUCT_PHOTOS.pasta;
+  }
+}
+
+export function guessProductIllustrationSpec(
+  name: string,
+  category: string
+): AiIllustrationSpec {
+  const lower = `${name} ${category}`.toLowerCase();
+  let motif: AiIllustrationSpec['motif'] = 'box';
+  let primaryColor = '#0D9488';
+  let secondaryColor = '#CCFBF1';
+
+  if (lower.includes('aceite') || lower.includes('agua') || lower.includes('zumo') || lower.includes('vino') || lower.includes('botella') || lower.includes('refresco')) {
+    motif = 'bottle';
+    primaryColor = '#0D9488';
+    secondaryColor = '#CCFBF1';
+  } else if (lower.includes('leche') || lower.includes('avena') || lower.includes('yogur') || lower.includes('queso') || lower.includes('lácteo')) {
+    motif = 'dairy';
+    primaryColor = '#0284C7';
+    secondaryColor = '#E0F2FE';
+  } else if (lower.includes('fruta') || lower.includes('fresón') || lower.includes('manzana') || lower.includes('tomate') || lower.includes('plátano') || lower.includes('verdura') || lower.includes('fresco')) {
+    motif = 'fruit';
+    primaryColor = '#059669';
+    secondaryColor = '#D1FAE5';
+  } else if (lower.includes('pan') || lower.includes('café') || lower.includes('bollo') || lower.includes('galleta')) {
+    motif = 'bakery';
+    primaryColor = '#B45309';
+    secondaryColor = '#FEF3C7';
+  } else if (lower.includes('detergente') || lower.includes('limpia') || lower.includes('jabón') || lower.includes('lejía') || lower.includes('higiene')) {
+    motif = 'clean';
+    primaryColor = '#0369A1';
+    secondaryColor = '#E0F2FE';
+  } else if (lower.includes('arroz') || lower.includes('pasta') || lower.includes('harina') || lower.includes('legumbre')) {
+    motif = 'bag';
+    primaryColor = '#0F766E';
+    secondaryColor = '#CCFBF1';
+  }
+
+  return {
+    title: name || 'Producto',
+    category: category || 'Despensa',
+    primaryColor,
+    secondaryColor,
+    accentColor: '#0F172A',
+    motif,
+  };
+}
+
+function escapeXml(unsafe: string): string {
+  return unsafe
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function renderAiIllustrationDataUrl(spec: AiIllustrationSpec): string {
+  const safeTitle = escapeXml((spec.title || 'Producto').slice(0, 24));
+  const safeCat = escapeXml((spec.category || 'Compra').slice(0, 20));
+  const p = /^#[0-9a-fA-F]{6}$/.test(spec.primaryColor) ? spec.primaryColor : '#0D9488';
+  const s = /^#[0-9a-fA-F]{6}$/.test(spec.secondaryColor) ? spec.secondaryColor : '#CCFBF1';
+  const a = /^#[0-9a-fA-F]{6}$/.test(spec.accentColor) ? spec.accentColor : '#0F172A';
+
+  let shapeSvg = '';
+  switch (spec.motif) {
+    case 'bottle':
+      shapeSvg = `<rect x="132" y="54" width="36" height="22" rx="4" fill="${a}"/><path d="M126 76 h48 l12 36 v104 a14 14 0 0 1 -14 14 h-48 a14 14 0 0 1 -14 -14 V112 z" fill="${p}"/><rect x="122" y="124" width="56" height="58" rx="6" fill="#FFFFFF" opacity="0.92"/><rect x="130" y="140" width="40" height="6" rx="3" fill="${a}" opacity="0.7"/><rect x="136" y="154" width="28" height="4" rx="2" fill="${p}" opacity="0.6"/>`;
+      break;
+    case 'dairy':
+      shapeSvg = `<path d="M114 96 L150 64 L186 96 V222 a10 10 0 0 1 -10 10 H124 a10 10 0 0 1 -10 -10 z" fill="${p}"/><path d="M114 96 L150 64 L150 232 H124 a10 10 0 0 1 -10 -10 z" fill="#FFFFFF" opacity="0.16"/><rect x="142" y="52" width="16" height="12" rx="3" fill="${a}"/><rect x="124" y="126" width="52" height="64" rx="8" fill="#FFFFFF" opacity="0.92"/><circle cx="150" cy="154" r="14" fill="${s}"/>`;
+      break;
+    case 'fruit':
+      shapeSvg = `<circle cx="150" cy="154" r="54" fill="${p}"/><ellipse cx="132" cy="134" rx="14" ry="8" transform="rotate(-25 132 134)" fill="#FFFFFF" opacity="0.28"/><path d="M148 100 C148 80 168 72 180 80 C172 96 158 102 148 100 z" fill="#16A34A"/><rect x="146" y="82" width="8" height="22" rx="4" fill="${a}"/>`;
+      break;
+    case 'bag':
+      shapeSvg = `<path d="M110 92 h80 l10 128 a12 12 0 0 1 -12 12 H112 a12 12 0 0 1 -12 -12 z" fill="${p}"/><path d="M130 92 C130 66 170 66 170 92" fill="none" stroke="${a}" stroke-width="8" stroke-linecap="round"/><rect x="120" y="128" width="60" height="54" rx="8" fill="#FFFFFF" opacity="0.92"/><rect x="132" y="144" width="36" height="6" rx="3" fill="${a}" opacity="0.75"/>`;
+      break;
+    case 'bakery':
+      shapeSvg = `<ellipse cx="150" cy="160" rx="68" ry="42" fill="${p}"/><path d="M112 144 q18 -14 36 0 M144 140 q18 -14 36 0" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" fill="none" opacity="0.65"/><circle cx="150" cy="96" r="14" fill="${a}" opacity="0.14"/>`;
+      break;
+    case 'clean':
+      shapeSvg = `<path d="M124 72 h42 l12 22 h-18 v18 l22 28 v84 a12 12 0 0 1 -12 12 h-48 a12 12 0 0 1 -12 -12 v-84 l14 -28 z" fill="${p}"/><rect x="122" y="144" width="52" height="52" rx="8" fill="#FFFFFF" opacity="0.9"/><circle cx="192" cy="84" r="8" fill="${s}"/><circle cx="208" cy="104" r="5" fill="${a}" opacity="0.35"/>`;
+      break;
+    default:
+      shapeSvg = `<rect x="104" y="88" width="92" height="134" rx="14" fill="${p}"/><rect x="116" y="114" width="68" height="66" rx="8" fill="#FFFFFF" opacity="0.92"/><circle cx="150" cy="147" r="16" fill="${s}"/>`;
+  }
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 280" width="300" height="280">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="${s}"/>
+      <stop offset="100%" stop-color="#F8FAFC"/>
+    </linearGradient>
+  </defs>
+  <rect width="300" height="280" rx="20" fill="url(#bg)"/>
+  <circle cx="248" cy="48" r="36" fill="${p}" opacity="0.12"/>
+  <circle cx="48" cy="232" r="44" fill="${p}" opacity="0.10"/>
+  ${shapeSvg}
+  <text x="150" y="256" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="700" fill="${a}">${safeTitle}</text>
+  <text x="150" y="34" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="600" fill="${p}" letter-spacing="0.8">${safeCat.toUpperCase()}</text>
+</svg>`;
+
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+export function createSeedItems(): ShoppingItem[] {
+  return [];
+}
+
+export const INITIAL_STORE_OFFERS: StoreOffer[] = [
+  {
+    id: 'offer-1',
+    store: 'Mercadona',
+    title: 'Aceite de Oliva Virgen Extra 1L · 2ª unidad -30%',
+    originalPrice: 8.95,
+    offerPrice: 7.45,
+    discountLabel: '-17% en pack',
+    validUntil: 'Hasta el domingo',
+    category: 'Despensa',
+    barcode: '8480000105011',
+    imageUrl: '/src/assets/images/product_olive_oil_1797957211210.jpg',
+    notes: 'Promoción semanal de despensa en Mercadona',
+  },
+  {
+    id: 'offer-2',
+    store: 'Carrefour',
+    title: 'Café en Grano Especialidad 500g · 3x2 Club',
+    originalPrice: 5.45,
+    offerPrice: 3.63,
+    discountLabel: '-33% unidad',
+    validUntil: 'Folleto quincenal',
+    category: 'Panadería y Café',
+    barcode: '8410076472113',
+    imageUrl: '/src/assets/images/product_coffee_beans_1797957211378.jpg',
+    notes: 'Acumula cheque ahorro Carrefour',
+  },
+  {
+    id: 'offer-3',
+    store: 'Lidl',
+    title: 'Bebida de Avena Barista 1L · Súper Sábado',
+    originalPrice: 1.65,
+    offerPrice: 1.19,
+    discountLabel: '-28%',
+    validUntil: 'Solo este fin de semana',
+    category: 'Lácteos y Bebidas',
+    barcode: '8422245011902',
+    imageUrl: '/src/assets/images/product_oat_milk_1797957214234.jpg',
+    notes: 'Con cupón Lidl Plus activado',
+  },
+  {
+    id: 'offer-4',
+    store: 'Aldi',
+    title: 'Fresón Nacional Caja 500g · Frescura del día',
+    originalPrice: 3.19,
+    offerPrice: 2.29,
+    discountLabel: '-28%',
+    validUntil: 'Hasta agotar existencias',
+    category: 'Frescos y Fruta',
+    barcode: '8436012345678',
+    imageUrl: '/src/assets/images/product_berries_box_1797957212451.jpg',
+    notes: 'Origen Huelva categoría Extra',
+  },
+  {
+    id: 'offer-5',
+    store: 'Dia',
+    title: 'Detergente Líquido Concentrado 45 lavados',
+    originalPrice: 5.99,
+    offerPrice: 3.99,
+    discountLabel: '-33%',
+    validUntil: 'Folleto Club Dia',
+    category: 'Limpieza y Hogar',
+    imageUrl: STUDIO_PRODUCT_PHOTOS.laundry,
+    notes: 'Descuento directo con tarjeta Club Dia',
+  },
+  {
+    id: 'offer-6',
+    store: 'Alcampo',
+    title: 'Pack 6 Leche Semidesnatada 1L',
+    originalPrice: 6.4,
+    offerPrice: 5.1,
+    discountLabel: '-20%',
+    validUntil: 'Semana del ahorro',
+    category: 'Lácteos y Bebidas',
+    imageUrl: STUDIO_PRODUCT_PHOTOS.dairy,
+    notes: '0,85 € el litro comprando el pack',
+  },
+];

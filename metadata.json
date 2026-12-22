@@ -1,0 +1,6 @@
+{
+  "name": "MiCesta — Compra y Ofertas",
+  "description": "App Android de lista de la compra estilo Quoty con precios automáticos, escáner de códigos por cámara, alertas programables, notas, imágenes IA y ofertas de tus supermercados.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
