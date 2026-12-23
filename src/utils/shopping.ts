@@ -13,10 +13,12 @@ export interface ShoppingItem {
   name: string;
   price: number;
   quantity: number;
+  packUnit?: string;
   store: string;
   notes: string;
   imageUrl?: string;
   imageSource: ImageSourceType;
+  emoji?: string;
   barcode?: string;
   buyDate?: string; // YYYY-MM-DD
   reminderTiming: ReminderTiming;
@@ -114,6 +116,9 @@ export const PRODUCT_CATEGORIES = [
   'Panadería y Café',
   'Limpieza y Hogar',
   'Higiene Personal',
+  'Deporte y Fitness',
+  'Farmacia y Salud',
+  'Mascotas',
   'Otros',
 ];
 
@@ -590,10 +595,7 @@ export function shouldAutoGenerateAiImage(draft: {
   return true;
 }
 
-export const STUDIO_PRODUCT_PHOTOS: Record<
-  'olive_oil' | 'coffee' | 'dairy' | 'berries' | 'apples' | 'bread' | 'eggs' | 'pasta' | 'salmon' | 'laundry',
-  string
-> = {
+export const STUDIO_PRODUCT_PHOTOS = {
   olive_oil: '/src/assets/images/product_olive_oil_1797957211210.jpg',
   coffee: '/src/assets/images/product_coffee_beans_1797957211378.jpg',
   dairy: '/src/assets/images/product_oat_milk_1797957214234.jpg',
@@ -604,11 +606,102 @@ export const STUDIO_PRODUCT_PHOTOS: Record<
   pasta: '/src/assets/images/product_pasta_pantry_1797967242071.jpg',
   salmon: '/src/assets/images/product_fresh_salmon_1797967241249.jpg',
   laundry: '/src/assets/images/product_laundry_soap_1797967241576.jpg',
-};
+  potatoes: '/src/assets/images/product_fresh_potatoes_1798030355329.jpg',
+  vegetables: '/src/assets/images/product_fresh_vegetables_1798030354058.jpg',
+  bananas_citrus: '/src/assets/images/product_bananas_citrus_1798030356313.jpg',
+  cheese_yogurt: '/src/assets/images/product_cheese_yogurt_1798030355681.jpg',
+  water_drinks: '/src/assets/images/product_water_drinks_1798030355966.jpg',
+  meat: '/src/assets/images/product_fresh_meat_1798030356154.jpg',
+} as const;
+
+function normalizeText(input: string): string {
+  return (input || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+export function hasDirectStudioPhotoKeyword(name: string): boolean {
+  const lower = normalizeText(name);
+  const directKeywords = [
+    'patata',
+    'papa',
+    'boniato',
+    'tomate',
+    'cebolla',
+    'zanahoria',
+    'lechuga',
+    'pimiento',
+    'calabacin',
+    'pepino',
+    'ajo',
+    'manzana',
+    'pera',
+    'platano',
+    'banana',
+    'naranja',
+    'mandarina',
+    'limon',
+    'fresa',
+    'freson',
+    'arandano',
+    'frambuesa',
+    'huevo',
+    'aceite',
+    'cafe',
+    'pan',
+    'hogaza',
+    'salmon',
+    'pescado',
+    'merluza',
+    'atun',
+    'pollo',
+    'carne',
+    'ternera',
+    'cerdo',
+    'jamon',
+    'leche',
+    'queso',
+    'yogur',
+    'agua',
+    'pasta',
+    'espagueti',
+    'macarron',
+    'arroz',
+    'detergente',
+    'suavizante',
+    'lejia',
+  ];
+  return directKeywords.some((kw) => lower.includes(kw));
+}
 
 export function resolveRealisticProductPhotoUrl(name: string, category: string): string {
-  const lower = (name || '').toLowerCase();
+  const lower = normalizeText(name);
 
+  if (
+    lower.includes('patata') ||
+    /\bpapas?\b/.test(lower) ||
+    lower.includes('boniato') ||
+    lower.includes('potato')
+  ) {
+    return STUDIO_PRODUCT_PHOTOS.potatoes;
+  }
+  if (
+    lower.includes('tomate') ||
+    lower.includes('cebolla') ||
+    lower.includes('zanahoria') ||
+    lower.includes('lechuga') ||
+    lower.includes('pimiento') ||
+    lower.includes('pepino') ||
+    lower.includes('calabacin') ||
+    lower.includes('espinaca') ||
+    lower.includes('brocoli') ||
+    lower.includes('verdura') ||
+    lower.includes('ensalada') ||
+    /\bajos?\b/.test(lower)
+  ) {
+    return STUDIO_PRODUCT_PHOTOS.vegetables;
+  }
   if (
     lower.includes('huevo') ||
     lower.includes('egg') ||
@@ -620,16 +713,14 @@ export function resolveRealisticProductPhotoUrl(name: string, category: string):
     lower.includes('aceite') ||
     lower.includes('vinagre') ||
     lower.includes('salsa') ||
-    lower.includes('olive') ||
-    lower.includes('botella')
+    lower.includes('olive')
   ) {
     return STUDIO_PRODUCT_PHOTOS.olive_oil;
   }
   if (
-    lower.includes('café') ||
     lower.includes('cafe') ||
     lower.includes('coffee') ||
-    /\bté\b/i.test(lower) ||
+    /\bte\b/.test(lower) ||
     lower.includes('cacao') ||
     lower.includes('nescafe')
   ) {
@@ -648,50 +739,83 @@ export function resolveRealisticProductPhotoUrl(name: string, category: string):
     return STUDIO_PRODUCT_PHOTOS.bread;
   }
   if (
-    lower.includes('salmón') ||
     lower.includes('salmon') ||
     lower.includes('pescado') ||
     lower.includes('merluza') ||
-    lower.includes('atún') ||
-    lower.includes('pollo') ||
-    lower.includes('carne') ||
-    lower.includes('ternera') ||
-    lower.includes('cerdo') ||
-    lower.includes('jamón')
+    lower.includes('atun') ||
+    lower.includes('bacalao') ||
+    lower.includes('dorada') ||
+    lower.includes('sardina') ||
+    lower.includes('gamba')
   ) {
     return STUDIO_PRODUCT_PHOTOS.salmon;
   }
   if (
+    lower.includes('pollo') ||
+    lower.includes('carne') ||
+    lower.includes('ternera') ||
+    lower.includes('cerdo') ||
+    lower.includes('jamon') ||
+    lower.includes('pavo') ||
+    lower.includes('lomo') ||
+    lower.includes('hamburguesa') ||
+    lower.includes('salchicha')
+  ) {
+    return STUDIO_PRODUCT_PHOTOS.meat;
+  }
+  if (
     lower.includes('fresa') ||
-    lower.includes('fresón') ||
-    lower.includes('arándano') ||
+    lower.includes('freson') ||
+    lower.includes('arandano') ||
     lower.includes('frambuesa') ||
     lower.includes('berry')
   ) {
     return STUDIO_PRODUCT_PHOTOS.berries;
   }
   if (
+    lower.includes('platano') ||
+    lower.includes('banana') ||
+    lower.includes('naranja') ||
+    lower.includes('mandarina') ||
+    lower.includes('limon') ||
+    lower.includes('kiwi') ||
+    lower.includes('mango') ||
+    lower.includes('melocoton')
+  ) {
+    return STUDIO_PRODUCT_PHOTOS.bananas_citrus;
+  }
+  if (
     lower.includes('manzana') ||
     lower.includes('pera') ||
-    lower.includes('plátano') ||
-    lower.includes('naranja') ||
-    lower.includes('tomate') ||
-    lower.includes('verdura') ||
-    lower.includes('fruta') ||
-    lower.includes('patata') ||
-    lower.includes('lechuga')
+    lower.includes('fruta')
   ) {
     return STUDIO_PRODUCT_PHOTOS.apples;
   }
   if (
-    lower.includes('leche') ||
-    lower.includes('avena') ||
-    lower.includes('yogur') ||
     lower.includes('queso') ||
-    lower.includes('bebida') ||
+    lower.includes('yogur') ||
+    lower.includes('mantequilla') ||
+    lower.includes('nata') ||
+    lower.includes('cuajada') ||
+    lower.includes('kefir')
+  ) {
+    return STUDIO_PRODUCT_PHOTOS.cheese_yogurt;
+  }
+  if (
     lower.includes('agua') ||
     lower.includes('zumo') ||
     lower.includes('refresco') ||
+    lower.includes('cola') ||
+    lower.includes('cerveza') ||
+    lower.includes('vino') ||
+    lower.includes('botella')
+  ) {
+    return STUDIO_PRODUCT_PHOTOS.water_drinks;
+  }
+  if (
+    lower.includes('leche') ||
+    lower.includes('avena') ||
+    lower.includes('bebida') ||
     lower.includes('milk')
   ) {
     return STUDIO_PRODUCT_PHOTOS.dairy;
@@ -699,10 +823,10 @@ export function resolveRealisticProductPhotoUrl(name: string, category: string):
   if (
     lower.includes('detergente') ||
     lower.includes('suavizante') ||
-    lower.includes('lejía') ||
+    lower.includes('lejia') ||
     lower.includes('limpia') ||
-    lower.includes('jabón') ||
-    lower.includes('champú') ||
+    lower.includes('jabon') ||
+    lower.includes('champu') ||
     lower.includes('gel') ||
     lower.includes('papel')
   ) {
@@ -711,21 +835,22 @@ export function resolveRealisticProductPhotoUrl(name: string, category: string):
   if (
     lower.includes('pasta') ||
     lower.includes('espagueti') ||
-    lower.includes('macarrón') ||
+    lower.includes('macarron') ||
     lower.includes('arroz') ||
     lower.includes('lenteja') ||
-    lower.includes('garbanzo')
+    lower.includes('garbanzo') ||
+    lower.includes('alubia')
   ) {
     return STUDIO_PRODUCT_PHOTOS.pasta;
   }
 
   switch (category) {
     case 'Frescos y Fruta':
-      return STUDIO_PRODUCT_PHOTOS.apples;
+      return STUDIO_PRODUCT_PHOTOS.vegetables;
     case 'Lácteos y Bebidas':
       return STUDIO_PRODUCT_PHOTOS.dairy;
     case 'Carnes y Pescado':
-      return STUDIO_PRODUCT_PHOTOS.salmon;
+      return STUDIO_PRODUCT_PHOTOS.meat;
     case 'Panadería y Café':
       return STUDIO_PRODUCT_PHOTOS.bread;
     case 'Limpieza y Hogar':
@@ -734,6 +859,144 @@ export function resolveRealisticProductPhotoUrl(name: string, category: string):
     default:
       return STUDIO_PRODUCT_PHOTOS.pasta;
   }
+}
+
+export const DEFAULT_PACK_OPTIONS = [
+  'Unidad',
+  'Pack x4',
+  'Pack x6',
+  'Pack x12',
+  'Media docena (6)',
+  'Docena (12)',
+  'Bolsa / Malla',
+  'Caja',
+  'Por Kg',
+] as const;
+
+export function suggestPackOptionsForProduct(name: string): string[] {
+  const lower = normalizeText(name);
+  if (!lower.trim()) {
+    return ['Unidad', 'Pack', 'Caja', 'Bolsa / Malla', 'Por Kg'];
+  }
+  if (lower.includes('huevo')) {
+    return ['Docena (12)', 'Media docena (6)', 'Pack x24', 'Caja', 'Unidad'];
+  }
+  if (
+    lower.includes('patata') ||
+    lower.includes('cebolla') ||
+    lower.includes('naranja') ||
+    lower.includes('mandarina') ||
+    lower.includes('manzana') ||
+    lower.includes('pera') ||
+    lower.includes('limon') ||
+    lower.includes('ajo') ||
+    lower.includes('tomate') ||
+    lower.includes('platano')
+  ) {
+    return ['Bolsa / Malla', 'Por Kg', 'Pack', 'Caja', 'Unidad'];
+  }
+  if (
+    lower.includes('leche') ||
+    lower.includes('agua') ||
+    lower.includes('cerveza') ||
+    lower.includes('refresco') ||
+    lower.includes('cola') ||
+    lower.includes('zumo') ||
+    lower.includes('batido')
+  ) {
+    return ['Pack x6', 'Caja x6', 'Pack x12', 'Pack x24', 'Unidad'];
+  }
+  if (
+    lower.includes('yogur') ||
+    lower.includes('actimel') ||
+    lower.includes('danone') ||
+    lower.includes('natilla') ||
+    lower.includes('flan')
+  ) {
+    return ['Pack x4', 'Pack x6', 'Pack x8', 'Pack x12', 'Unidad'];
+  }
+  if (
+    lower.includes('atun') ||
+    lower.includes('sardina') ||
+    lower.includes('conserva') ||
+    lower.includes('papel') ||
+    lower.includes('servilleta') ||
+    lower.includes('panal')
+  ) {
+    return ['Pack x3', 'Pack x6', 'Pack x12', 'Bolsa / Malla', 'Unidad'];
+  }
+  if (
+    lower.includes('carne') ||
+    lower.includes('pollo') ||
+    lower.includes('filete') ||
+    lower.includes('salmon') ||
+    lower.includes('pescado') ||
+    lower.includes('fruta') ||
+    lower.includes('verdura')
+  ) {
+    return ['Por Kg', 'Bandeja / Pack', 'Bolsa / Malla', 'Unidad'];
+  }
+  return ['Unidad', 'Pack', 'Caja', 'Bolsa / Malla', 'Por Kg'];
+}
+
+export function formatStoreShareText(
+  storeName: string,
+  items: ShoppingItem[]
+): string {
+  const activeItems = items.filter((item) => item.selected);
+  const targetItems = activeItems.length > 0 ? activeItems : items;
+  if (targetItems.length === 0) {
+    return `${storeName}: lista vacía.`;
+  }
+  const totals = calculateCartTotals(targetItems);
+  const lines = targetItems.map((item) => {
+    const lineTotal = formatEuro(item.price * item.quantity);
+    const qtyLabel = item.quantity > 1 ? ` x${item.quantity}` : '';
+    const packLabel = item.packUnit && item.packUnit !== 'Unidad' ? ` (${item.packUnit})` : '';
+    return `• ${item.name}${packLabel}${qtyLabel} — ${lineTotal}`;
+  });
+  return `${storeName} (${formatEuro(totals.totalAll)}):\n${lines.join('\n')}`;
+}
+
+export interface BulkQuickEntry {
+  name: string;
+  quantity: number;
+}
+
+export function parseBulkQuickEntries(rawInput: string): BulkQuickEntry[] {
+  return (rawInput || '')
+    .split(/[,;\n]+/)
+    .map((chunk) => chunk.trim())
+    .filter(Boolean)
+    .map((chunk) => {
+      const leadingQty = chunk.match(/^(\d+)\s*(?:x\s*)?(.+)$/i);
+      if (leadingQty) {
+        const qty = Math.max(1, Math.min(99, parseInt(leadingQty[1], 10) || 1));
+        const cleanName = leadingQty[2].trim();
+        if (cleanName) return { name: cleanName, quantity: qty };
+      }
+      const trailingQty = chunk.match(/^(.+?)\s*x\s*(\d+)$/i);
+      if (trailingQty) {
+        const qty = Math.max(1, Math.min(99, parseInt(trailingQty[2], 10) || 1));
+        const cleanName = trailingQty[1].trim();
+        if (cleanName) return { name: cleanName, quantity: qty };
+      }
+      return { name: chunk, quantity: 1 };
+    })
+    .filter((entry) => Boolean(entry.name));
+}
+
+export function sortShoppingItems(
+  items: ShoppingItem[],
+  order: 'added' | 'name' | 'price'
+): ShoppingItem[] {
+  if (order === 'added') return items;
+  return [...items].sort((a, b) => {
+    if (order === 'name') {
+      return a.name.localeCompare(b.name, 'es', { sensitivity: 'base' });
+    }
+    return b.price * b.quantity - a.price * a.quantity;
+  });
 }
 
 export function guessProductIllustrationSpec(
@@ -919,5 +1182,29 @@ export const INITIAL_STORE_OFFERS: StoreOffer[] = [
     category: 'Lácteos y Bebidas',
     imageUrl: STUDIO_PRODUCT_PHOTOS.dairy,
     notes: '0,85 € el litro comprando el pack',
+  },
+  {
+    id: 'offer-7',
+    store: 'Consum',
+    title: 'Patatas Lavadas Malla 3kg · Origen Nacional',
+    originalPrice: 4.35,
+    offerPrice: 2.99,
+    discountLabel: '-31%',
+    validUntil: 'Oferta fresca de hoy',
+    category: 'Frescos y Fruta',
+    imageUrl: STUDIO_PRODUCT_PHOTOS.potatoes,
+    notes: 'Malla ahorro para cocer o freír',
+  },
+  {
+    id: 'offer-8',
+    store: 'Eroski',
+    title: 'Huevos Camperos Docena (12 uds.)',
+    originalPrice: 3.15,
+    offerPrice: 2.39,
+    discountLabel: '-24%',
+    validUntil: 'Promoción semanal Eroski',
+    category: 'Despensa',
+    imageUrl: STUDIO_PRODUCT_PHOTOS.eggs,
+    notes: 'Gallinas criadas en libertad · Pack 12',
   },
 ];

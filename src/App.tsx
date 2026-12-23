@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Plus,
   Settings,
   ShoppingBag,
   ShoppingBasket,
@@ -15,14 +14,21 @@ import { ProductFormModal } from './components/ProductFormModal';
 import { SettingsView } from './components/SettingsView';
 import { ShoppingListView } from './components/ShoppingListView';
 import { useOnlineStatus } from './hooks/usePWAInstall';
+import {
+  APPEARANCE_STORAGE_KEY,
+  applyAppearancePreferences,
+  loadAppearancePreferences,
+  type AppearancePreferences,
+} from './utils/appearance';
+import { resolveProductEmoji } from './utils/emojis';
 import { getMessages, type LanguageCode } from './utils/i18n';
 import {
   createSeedItems,
   getBasketItems,
   getDueAlerts,
   INITIAL_STORE_OFFERS,
+  parseBulkQuickEntries,
   resolveRealisticProductPhotoUrl,
-  shouldAutoGenerateAiImage,
   type ReminderTiming,
   type ShoppingItem,
   type StoreOffer,
@@ -91,9 +97,15 @@ export default function App() {
   const [editingItem, setEditingItem] = useState<ShoppingItem | null>(null);
   const [prefilledScan, setPrefilledScan] = useState<ScannedProductResult | null>(null);
   const [modalDefaultStore, setModalDefaultStore] = useState<string | undefined>(undefined);
+  const [scannerDefaultStore, setScannerDefaultStore] = useState<string | undefined>(undefined);
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
-  const [generatingImageIds, setGeneratingImageIds] = useState<Record<string, boolean>>({});
+  const [lastDeletedBatches, setLastDeletedBatches] = useState<ShoppingItem[][]>([]);
+  const [appearance, setAppearance] = useState<AppearancePreferences>(() => {
+    const initial = loadAppearancePreferences();
+    applyAppearancePreferences(initial);
+    return initial;
+  });
 
   const messages = useMemo(() => getMessages(language), [language]);
 
@@ -170,6 +182,15 @@ export default function App() {
       // Ignore
     }
   }, [onboardingDone]);
+
+  useEffect(() => {
+    applyAppearancePreferences(appearance);
+    try {
+      localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify(appearance));
+    } catch {
+      // Ignore
+    }
+  }, [appearance]);
 
   const handleCompleteOnboarding = useCallback(() => {
     setOnboardingDone(true);
@@ -257,76 +278,44 @@ export default function App() {
     setToastMsg(`Sitio "${storeName}" eliminado.`);
   };
 
-  // Real product photography ONLY when the shopper did not upload an image beforehand
-  const resolveAutoProductPhotoForItem = async (
-    itemId: string,
-    name: string,
-    category: string
+  const handleQuickAdd = (
+    rawInput: string,
+    price: number,
+    store: string,
+    packUnit?: string
   ) => {
-    setGeneratingImageIds((prev) => ({ ...prev, [itemId]: true }));
-    try {
-      const res = await fetch('/api/ai/illustrate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, category }),
-      });
-      let resolvedUrl = '';
-      if (res.ok) {
-        const data = (await res.json()) as { imageUrl?: string };
-        resolvedUrl = data.imageUrl || '';
-      }
-      if (!resolvedUrl) {
-        resolvedUrl = resolveRealisticProductPhotoUrl(name, category);
-      }
-      setItems((prev) =>
-        prev.map((item) =>
-          item.id === itemId && shouldAutoGenerateAiImage(item)
-            ? { ...item, imageUrl: resolvedUrl, imageSource: 'ai' }
-            : item
-        )
-      );
-    } catch {
-      const fallbackUrl = resolveRealisticProductPhotoUrl(name, category);
-      setItems((prev) =>
-        prev.map((item) =>
-          item.id === itemId && shouldAutoGenerateAiImage(item)
-            ? { ...item, imageUrl: fallbackUrl, imageSource: 'ai' }
-            : item
-        )
-      );
-    } finally {
-      setGeneratingImageIds((prev) => {
-        const copy = { ...prev };
-        delete copy[itemId];
-        return copy;
-      });
+    const resolvedStore = store.trim();
+    if (!resolvedStore || resolvedStore.toLowerCase() === messages.list.unassignedStore.toLowerCase()) {
+      return;
     }
-  };
+    const entries = parseBulkQuickEntries(rawInput);
+    if (entries.length === 0) return;
 
-  const handleQuickAdd = (name: string, price: number, store: string) => {
-    const resolvedStore = store.trim() || messages.list.unassignedStore;
     registerStoreIfNeeded(resolvedStore);
-    const instantPhotoUrl = resolveRealisticProductPhotoUrl(name, 'Despensa');
-    const newItem: ShoppingItem = {
-      id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      name,
-      price,
-      quantity: 1,
+    const createdItems: ShoppingItem[] = entries.map((entry, idx) => ({
+      id: `item-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+      name: entry.name,
+      price: entries.length === 1 ? price : 0,
+      quantity: entry.quantity,
+      packUnit: packUnit && packUnit !== 'Unidad' ? packUnit : undefined,
       store: resolvedStore,
       notes: '',
-      imageUrl: instantPhotoUrl,
+      imageUrl: undefined,
       imageSource: 'none',
+      emoji: resolveProductEmoji(entry.name, 'Despensa'),
       reminderTiming: 'none',
       selected: true,
       purchased: false,
       category: 'Despensa',
       createdAt: new Date().toISOString(),
-    };
-    setItems((prev) => [newItem, ...prev]);
-    setToastMsg(`"${name}" añadido en ${resolvedStore}.`);
-    if (shouldAutoGenerateAiImage(newItem)) {
-      void resolveAutoProductPhotoForItem(newItem.id, newItem.name, newItem.category);
-    }
+    }));
+
+    setItems((prev) => [...createdItems, ...prev]);
+    setToastMsg(
+      createdItems.length === 1
+        ? `"${createdItems[0].name}" añadido en ${resolvedStore}.`
+        : `${createdItems.length} productos añadidos en ${resolvedStore}.`
+    );
   };
 
   const handleSaveItem = (
@@ -349,23 +338,22 @@ export default function App() {
       }));
     }
 
-    const needsAutoPhoto = shouldAutoGenerateAiImage(itemData);
-    const resolvedItemData =
-      needsAutoPhoto && !itemData.imageUrl
-        ? {
-            ...itemData,
-            imageUrl: resolveRealisticProductPhotoUrl(itemData.name, itemData.category),
-          }
-        : itemData;
+    const hasRealPhoto =
+      Boolean(itemData.imageUrl) &&
+      (itemData.imageSource === 'upload' || itemData.imageSource === 'preset');
+
+    const resolvedItemData: Omit<ShoppingItem, 'id' | 'createdAt'> = {
+      ...itemData,
+      imageUrl: hasRealPhoto ? itemData.imageUrl : undefined,
+      imageSource: hasRealPhoto ? itemData.imageSource : 'none',
+      emoji: itemData.emoji || resolveProductEmoji(itemData.name, itemData.category),
+    };
 
     if (existingId) {
       setItems((prev) =>
         prev.map((item) => (item.id === existingId ? { ...item, ...resolvedItemData } : item))
       );
       setToastMsg(`"${itemData.name}" actualizado.`);
-      if (needsAutoPhoto) {
-        void resolveAutoProductPhotoForItem(existingId, itemData.name, itemData.category);
-      }
     } else {
       const created: ShoppingItem = {
         ...resolvedItemData,
@@ -373,10 +361,7 @@ export default function App() {
         createdAt: new Date().toISOString(),
       };
       setItems((prev) => [created, ...prev]);
-      setToastMsg(`"${itemData.name}" añadido.`);
-      if (needsAutoPhoto) {
-        void resolveAutoProductPhotoForItem(created.id, created.name, created.category);
-      }
+      setToastMsg(`"${itemData.name}" añadido en ${itemData.store}.`);
     }
     setEditingItem(null);
     setPrefilledScan(null);
@@ -405,12 +390,46 @@ export default function App() {
   };
 
   const handleApplyScannedProduct = (scanned: ScannedProductResult) => {
-    setPrefilledScan(scanned);
-    if (!isProductModalOpen) {
-      setEditingItem(null);
-      setModalDefaultStore(undefined);
-      setIsProductModalOpen(true);
+    const locked = modalDefaultStore || scannerDefaultStore || scanned.store;
+    if (!locked) return;
+
+    // When opened inside ProductFormModal, populate the open form fields
+    if (isProductModalOpen) {
+      setPrefilledScan({
+        ...scanned,
+        store: locked,
+      });
+      return;
     }
+
+    // When opened via "Añadir mediante escaneo" inside a store and name is resolved, add directly!
+    if (scanned.name.trim()) {
+      handleSaveItem({
+        name: scanned.name.trim(),
+        price: Number.isFinite(scanned.price) && scanned.price >= 0 ? scanned.price : 0,
+        quantity: 1,
+        packUnit: scanned.packUnit,
+        store: locked,
+        notes: scanned.notes || '',
+        barcode: scanned.barcode,
+        imageUrl: scanned.imageUrl,
+        imageSource: scanned.imageUrl ? 'preset' : 'none',
+        emoji: resolveProductEmoji(scanned.name, scanned.category || 'Despensa'),
+        reminderTiming: 'none',
+        selected: true,
+        purchased: false,
+        category: scanned.category || 'Despensa',
+      });
+      return;
+    }
+
+    setPrefilledScan({
+      ...scanned,
+      store: locked,
+    });
+    setEditingItem(null);
+    setModalDefaultStore(locked);
+    setIsProductModalOpen(true);
   };
 
   const handleAddOfferToCart = (offer: StoreOffer) => {
@@ -424,6 +443,7 @@ export default function App() {
       notes: offer.notes || `Oferta: ${offer.discountLabel} (${offer.validUntil})`,
       imageUrl: offer.imageUrl || resolveRealisticProductPhotoUrl(offer.title, offer.category),
       imageSource: offer.imageUrl ? 'preset' : 'none',
+      emoji: resolveProductEmoji(offer.title, offer.category),
       barcode: offer.barcode,
       reminderTiming: 'none',
       selected: true,
@@ -433,9 +453,6 @@ export default function App() {
     };
     setItems((prev) => [newItem, ...prev]);
     setToastMsg(`Oferta de ${offer.store} añadida a tu lista.`);
-    if (shouldAutoGenerateAiImage(newItem)) {
-      void resolveAutoProductPhotoForItem(newItem.id, newItem.name, newItem.category);
-    }
   };
 
   const navItems: Array<{ id: ActiveTab; label: string; badge?: number }> = [
@@ -445,24 +462,29 @@ export default function App() {
     { id: 'settings', label: messages.nav.settings },
   ];
 
+  const lockedStoreForModal = modalDefaultStore || editingItem?.store || scannerDefaultStore;
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#F6F5F0] dark:bg-stone-950 text-stone-900 dark:text-stone-100">
-      {/* Top Bar: Clean Modernist 3-Zone Header */}
-      <header className="sticky top-0 z-30 h-14 md:h-16 bg-white/95 dark:bg-stone-900/95 backdrop-blur-md border-b border-[#E5E2D9] dark:border-stone-800">
+    <div className="min-h-screen flex flex-col bg-[#F7F8FA] dark:bg-[#0E1015] text-slate-900 dark:text-slate-100">
+      {/* Top Bar: Classic Quoty Clean 3-Zone Header */}
+      <header className="sticky top-0 z-30 h-14 md:h-16 bg-white/95 dark:bg-[#171A21]/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
         <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-6">
-          {/* Zone 1: Brand wordmark */}
+          {/* Zone 1: Brand mark & wordmark */}
           <a
             href="#lista"
             onClick={(e) => {
               e.preventDefault();
               setActiveTab('list');
             }}
-            className="text-xl font-bold tracking-tight text-stone-900 dark:text-white font-display whitespace-nowrap shrink-0"
+            className="flex items-center gap-2.5 text-xl font-bold tracking-tight text-slate-900 dark:text-white font-display whitespace-nowrap shrink-0"
           >
-            MiCesta
+            <span className="w-8 h-8 rounded-xl bg-emerald-900 text-white flex items-center justify-center shrink-0">
+              <ShoppingBasket className="w-4 h-4" />
+            </span>
+            <span>MiCesta</span>
           </a>
 
-          {/* Zone 2: Desktop single-line nav links (no Android) */}
+          {/* Zone 2: Desktop single-line nav links */}
           <nav className="hidden md:flex items-center gap-7" aria-label="Navegación principal">
             {navItems.map((tab) => (
               <button
@@ -472,8 +494,8 @@ export default function App() {
                 onClick={() => setActiveTab(tab.id)}
                 className={`min-h-[40px] px-1 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 border-b-2 ${
                   activeTab === tab.id
-                    ? 'border-emerald-900 text-emerald-950 dark:border-emerald-400 dark:text-emerald-400'
-                    : 'border-transparent text-stone-500 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
+                    ? 'border-emerald-900 text-emerald-900 dark:border-emerald-400 dark:text-emerald-400'
+                    : 'border-transparent text-slate-500 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 {tab.label}
@@ -482,21 +504,18 @@ export default function App() {
             ))}
           </nav>
 
-          {/* Zone 3: Single primary CTA */}
+          {/* Zone 3: Contextual Basket Shortcut (products are added strictly inside a chosen store) */}
           <div className="shrink-0">
             <button
               type="button"
-              data-tour="add"
-              onClick={() => {
-                setEditingItem(null);
-                setPrefilledScan(null);
-                setModalDefaultStore(undefined);
-                setIsProductModalOpen(true);
-              }}
-              className="min-h-[40px] px-4 rounded-xl bg-emerald-900 hover:bg-emerald-950 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+              data-testid="header-basket-btn"
+              onClick={() => setActiveTab('basket')}
+              className="min-h-[40px] px-3.5 rounded-xl bg-emerald-900 hover:bg-emerald-950 text-white text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
             >
-              <Plus className="w-4 h-4" />
-              <span>{messages.nav.addProduct}</span>
+              <ShoppingBag className="w-4 h-4" />
+              <span>
+                {messages.nav.basket} ({basketItems.toBuy.length})
+              </span>
             </button>
           </div>
         </div>
@@ -508,25 +527,32 @@ export default function App() {
           <ShoppingListView
             items={items}
             userStores={userStores}
-            generatingImageIds={generatingImageIds}
             messages={messages}
             onAddStore={handleAddStore}
             onRemoveEmptyStore={handleRemoveEmptyStore}
             onQuickAdd={handleQuickAdd}
             onOpenNewModal={(defaultStore) => {
+              if (!defaultStore) return;
               setEditingItem(null);
               setPrefilledScan(null);
               setModalDefaultStore(defaultStore);
               setIsProductModalOpen(true);
             }}
-            onOpenScanner={() => setIsScannerOpen(true)}
+            onOpenScanner={(defaultStore) => {
+              setScannerDefaultStore(defaultStore);
+              setIsScannerOpen(true);
+            }}
             onEditItem={(item) => {
               setEditingItem(item);
               setPrefilledScan(null);
-              setModalDefaultStore(undefined);
+              setModalDefaultStore(item.store);
               setIsProductModalOpen(true);
             }}
             onDeleteItem={(id) => {
+              const target = items.find((item) => item.id === id);
+              if (target) {
+                setLastDeletedBatches((prev) => [[target], ...prev].slice(0, 10));
+              }
               setItems((prev) => prev.filter((item) => item.id !== id));
               setToastMsg('Producto eliminado de la lista.');
             }}
@@ -536,6 +562,29 @@ export default function App() {
                   item.id === id ? { ...item, selected: !item.selected } : item
                 )
               );
+            }}
+            onTogglePurchased={(id) => {
+              setItems((prev) =>
+                prev.map((item) =>
+                  item.id === id ? { ...item, purchased: !item.purchased } : item
+                )
+              );
+            }}
+            onClearPurchased={(storeKey) => {
+              const removed = items.filter((item) => {
+                if (!item.purchased) return false;
+                const cleanStore = (item.store || '').trim();
+                const isUnassigned =
+                  !cleanStore ||
+                  cleanStore.toLowerCase() === messages.list.unassignedStore.toLowerCase();
+                const itemKey = isUnassigned ? '__unassigned__' : cleanStore.toLowerCase();
+                return itemKey === storeKey;
+              });
+              if (removed.length === 0) return;
+              const removedIds = new Set(removed.map((r) => r.id));
+              setLastDeletedBatches((prev) => [removed, ...prev].slice(0, 10));
+              setItems((prev) => prev.filter((item) => !removedIds.has(item.id)));
+              setToastMsg(`${removed.length} comprados eliminados.`);
             }}
             onToggleStoreSelected={handleToggleStoreSelected}
             onUpdateQuantity={(id, delta) => {
@@ -548,6 +597,21 @@ export default function App() {
               );
             }}
             onImportItemImage={handleImportItemImage}
+            onNotify={(msg) => setToastMsg(msg)}
+            sortOrder={appearance.sort}
+            onChangeSortOrder={(sort) => setAppearance((prev) => ({ ...prev, sort }))}
+            canUndoDelete={lastDeletedBatches.length > 0}
+            onUndoDelete={() => {
+              const [latestBatch, ...rest] = lastDeletedBatches;
+              if (!latestBatch || latestBatch.length === 0) return;
+              setItems((prev) => [...latestBatch, ...prev]);
+              setLastDeletedBatches(rest);
+              setToastMsg(
+                latestBatch.length === 1
+                  ? `"${latestBatch[0].name}" restaurado.`
+                  : `${latestBatch.length} productos restaurados.`
+              );
+            }}
           />
         )}
 
@@ -582,6 +646,7 @@ export default function App() {
             onEditItem={(item) => {
               setEditingItem(item);
               setPrefilledScan(null);
+              setModalDefaultStore(item.store);
               setIsProductModalOpen(true);
             }}
           />
@@ -603,8 +668,22 @@ export default function App() {
             }}
             onAddOfferToCart={handleAddOfferToCart}
             onAppendAiOffers={(newOffers) => {
-              setExtraOffers((prev) => [...newOffers, ...prev]);
-              setToastMsg(`Se encontraron ${newOffers.length} ofertas nuevas para tus tiendas.`);
+              setExtraOffers((prev) => {
+                const incomingMap = new Map(
+                  newOffers.map((o) => [`${o.store.toLowerCase()}::${o.title.toLowerCase()}`, o])
+                );
+                const updatedExisting = prev.map((existing) => {
+                  const k = `${existing.store.toLowerCase()}::${existing.title.toLowerCase()}`;
+                  return incomingMap.get(k) || existing;
+                });
+                const existingKeys = new Set(
+                  updatedExisting.map((o) => `${o.store.toLowerCase()}::${o.title.toLowerCase()}`)
+                );
+                const fresh = newOffers.filter(
+                  (o) => !existingKeys.has(`${o.store.toLowerCase()}::${o.title.toLowerCase()}`)
+                );
+                return [...fresh, ...updatedExisting].slice(0, 36);
+              });
             }}
           />
         )}
@@ -621,15 +700,17 @@ export default function App() {
             onToggleNotificationsEnabled={(enabled) => setNotificationsEnabled(enabled)}
             defaultReminderTiming={defaultReminderTiming}
             onChangeDefaultReminderTiming={(timing) => setDefaultReminderTiming(timing)}
+            appearance={appearance}
+            onChangeAppearance={setAppearance}
             messages={messages}
           />
         )}
       </main>
 
-      {/* Mobile Bottom 4-Tab Thumb-Zone Navigation (no Android) */}
+      {/* Mobile Bottom 4-Tab Navigation */}
       <nav
         aria-label="Navegación móvil"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 dark:bg-stone-900/95 backdrop-blur-md border-t border-[#E5E2D9] dark:border-stone-800 pb-safe"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 dark:bg-[#171A21]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 pb-safe"
       >
         <div className="grid grid-cols-4 h-16">
           <button
@@ -639,7 +720,7 @@ export default function App() {
             className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors ${
               activeTab === 'list'
                 ? 'text-emerald-900 dark:text-emerald-400'
-                : 'text-stone-500 dark:text-stone-400'
+                : 'text-slate-500 dark:text-slate-400'
             }`}
           >
             <ShoppingBasket className="w-5 h-5" />
@@ -653,7 +734,7 @@ export default function App() {
             className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors ${
               activeTab === 'basket'
                 ? 'text-emerald-900 dark:text-emerald-400'
-                : 'text-stone-500 dark:text-stone-400'
+                : 'text-slate-500 dark:text-slate-400'
             }`}
           >
             <ShoppingBag className="w-5 h-5" />
@@ -667,7 +748,7 @@ export default function App() {
             className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors ${
               activeTab === 'offers'
                 ? 'text-emerald-900 dark:text-emerald-400'
-                : 'text-stone-500 dark:text-stone-400'
+                : 'text-slate-500 dark:text-slate-400'
             }`}
           >
             <Tag className="w-5 h-5" />
@@ -681,7 +762,7 @@ export default function App() {
             className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors ${
               activeTab === 'settings'
                 ? 'text-emerald-900 dark:text-emerald-400'
-                : 'text-stone-500 dark:text-stone-400'
+                : 'text-slate-500 dark:text-slate-400'
             }`}
           >
             <Settings className="w-5 h-5" />
@@ -702,7 +783,7 @@ export default function App() {
       {toastMsg && (
         <div
           role="status"
-          className="fixed bottom-20 md:bottom-6 right-4 z-40 rounded-xl bg-stone-900 dark:bg-stone-800 text-white px-4 py-2.5 text-xs font-semibold shadow-lg"
+          className="fixed bottom-20 md:bottom-6 left-4 z-40 rounded-xl bg-slate-900 dark:bg-slate-800 text-white px-4 py-2 text-xs font-semibold shadow-lg whitespace-nowrap pointer-events-none"
         >
           {toastMsg}
         </div>
@@ -726,6 +807,7 @@ export default function App() {
         prefilledScan={prefilledScan}
         userStores={userStores}
         defaultStore={modalDefaultStore}
+        lockedStore={lockedStoreForModal}
         defaultReminderTiming={defaultReminderTiming}
         messages={messages}
         onClose={() => {
@@ -735,11 +817,15 @@ export default function App() {
           setModalDefaultStore(undefined);
         }}
         onSave={handleSaveItem}
-        onOpenScanner={() => setIsScannerOpen(true)}
+        onOpenScanner={() => {
+          setScannerDefaultStore(lockedStoreForModal);
+          setIsScannerOpen(true);
+        }}
       />
 
       <BarcodeScannerModal
         isOpen={isScannerOpen}
+        defaultStore={scannerDefaultStore}
         onClose={() => setIsScannerOpen(false)}
         onApplyProduct={handleApplyScannedProduct}
         learnedBarcodes={learnedBarcodes}

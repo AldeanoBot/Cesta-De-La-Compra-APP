@@ -8,9 +8,20 @@ import {
   Compass,
   Globe,
   Info,
+  Palette,
   Play,
   Search,
 } from 'lucide-react';
+import {
+  ACCENT_COLORS,
+  FONT_STYLES,
+  type AccentColorName,
+  type AppearancePreferences,
+  type FontSizeName,
+  type FontStyleName,
+  type ProductSortOrder,
+  type ThemeMode,
+} from '../utils/appearance';
 import {
   filterLanguages,
   getLanguageOption,
@@ -31,6 +42,8 @@ interface SettingsViewProps {
   onToggleNotificationsEnabled: (enabled: boolean) => void;
   defaultReminderTiming: ReminderTiming;
   onChangeDefaultReminderTiming: (timing: ReminderTiming) => void;
+  appearance: AppearancePreferences;
+  onChangeAppearance: (next: AppearancePreferences) => void;
   messages?: Messages;
 }
 
@@ -42,6 +55,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onToggleNotificationsEnabled,
   defaultReminderTiming,
   onChangeDefaultReminderTiming,
+  appearance,
+  onChangeAppearance,
   messages: providedMessages,
 }) => {
   const messages = providedMessages || getMessages(language);
@@ -140,38 +155,38 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     <div className="min-h-[70vh] flex flex-col justify-between gap-10">
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-stone-900 dark:text-white tracking-tight font-display">
+          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight font-display">
             {messages.settings.title}
           </h1>
-          <p className="text-sm text-stone-600 dark:text-stone-400 mt-1">
+          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
             {messages.settings.subtitle}
           </p>
         </div>
 
         {/* Language Section with Search Bar */}
-        <section className="rounded-2xl bg-white dark:bg-stone-900 border border-[#E5E2D9] dark:border-stone-800 p-5 sm:p-6 space-y-4">
+        <section className="rounded-2xl bg-white dark:bg-[#171A21] border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start gap-3.5">
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-950/10 dark:bg-emerald-900/40 text-emerald-900 dark:text-emerald-300 shrink-0">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 dark:bg-slate-800 text-emerald-900 dark:text-emerald-400 shrink-0">
                 <Globe className="w-5 h-5" />
               </span>
               <div>
-                <h2 className="text-base font-bold text-stone-900 dark:text-white font-display">
+                <h2 className="text-base font-bold text-slate-900 dark:text-white font-display">
                   {messages.settings.languageTitle}
                 </h2>
-                <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   {messages.settings.languageSubtitle}
                 </p>
               </div>
             </div>
 
-            <div className="text-xs font-semibold text-emerald-900 dark:text-emerald-300 shrink-0">
+            <div className="text-xs font-semibold text-emerald-900 dark:text-emerald-400 shrink-0">
               {activeLanguageOption.nativeName}
             </div>
           </div>
 
           <div className="relative">
-            <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="search"
               value={langSearch}
@@ -179,12 +194,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               placeholder={messages.settings.searchLanguagePlaceholder}
               aria-label={messages.settings.searchLanguagePlaceholder}
               data-testid="settings-language-search"
-              className="w-full min-h-[44px] pl-10 pr-4 rounded-xl border border-[#E5E2D9] dark:border-stone-700 bg-[#F6F5F0] dark:bg-stone-800 text-sm text-stone-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-800"
+              className="w-full min-h-[44px] pl-10 pr-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-900"
             />
           </div>
 
           {filteredLanguages.length === 0 ? (
-            <p className="text-xs text-stone-500 dark:text-stone-400 py-2">
+            <p className="text-xs text-slate-500 dark:text-slate-400 py-2">
               {messages.settings.noLanguageMatch}
             </p>
           ) : (
@@ -202,13 +217,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     }}
                     className={`min-h-[48px] px-3.5 py-2 rounded-xl border text-left flex items-center justify-between gap-2 transition-colors ${
                       isSelected
-                        ? 'border-emerald-900 bg-emerald-950/5 dark:bg-emerald-950/50 text-stone-900 dark:text-white'
-                        : 'border-[#E5E2D9] dark:border-stone-800 bg-white dark:bg-stone-900 hover:bg-[#F6F5F0] dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200'
+                        ? 'border-emerald-900 bg-emerald-50 dark:bg-slate-800 text-slate-900 dark:text-white'
+                        : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#171A21] hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200'
                     }`}
                   >
                     <div className="min-w-0">
                       <div className="text-sm font-semibold truncate">{lang.nativeName}</div>
-                      <div className="text-[11px] text-stone-500 dark:text-stone-400 truncate">
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                         {lang.spanishName !== lang.nativeName
                           ? `${lang.spanishName} · ${lang.englishName}`
                           : lang.regionHint}
@@ -227,23 +242,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           )}
 
           {langUpdatedNotice && (
-            <p role="status" className="text-xs font-medium text-emerald-900 dark:text-emerald-300">
+            <p role="status" className="text-xs font-medium text-emerald-900 dark:text-emerald-400">
               {messages.settings.languageChangedNote} <strong>{activeLanguageOption.nativeName}</strong>.
             </p>
           )}
         </section>
 
         {/* Replay Guided Tutorial Section */}
-        <section className="rounded-2xl bg-white dark:bg-stone-900 border border-[#E5E2D9] dark:border-stone-800 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <section className="rounded-2xl bg-white dark:bg-[#171A21] border border-slate-200 dark:border-slate-800 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3.5">
-            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-950/10 dark:bg-emerald-900/40 text-emerald-900 dark:text-emerald-300 shrink-0">
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 dark:bg-slate-800 text-emerald-900 dark:text-emerald-400 shrink-0">
               <Compass className="w-5 h-5" />
             </span>
             <div>
-              <h2 className="text-base font-bold text-stone-900 dark:text-white font-display">
+              <h2 className="text-base font-bold text-slate-900 dark:text-white font-display">
                 {messages.settings.tutorialTitle}
               </h2>
-              <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 {messages.settings.tutorialSubtitle}
               </p>
             </div>
@@ -260,11 +275,169 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </button>
         </section>
 
+        {/* Appearance & Sorting Section */}
+        <section className="rounded-2xl bg-white dark:bg-[#171A21] border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-5">
+          <div className="flex items-start gap-3.5">
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 dark:bg-slate-800 text-emerald-900 dark:text-emerald-400 shrink-0">
+              <Palette className="w-5 h-5" />
+            </span>
+            <div>
+              <h2 className="text-base font-bold text-slate-900 dark:text-white font-display">
+                {messages.settings.appearanceTitle}
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                {messages.settings.appearanceSubtitle}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            {(Object.keys(ACCENT_COLORS) as AccentColorName[]).map((colorName) => {
+              const swatch = ACCENT_COLORS[colorName];
+              const isSelected = appearance.color === colorName;
+              return (
+                <button
+                  key={colorName}
+                  type="button"
+                  onClick={() => onChangeAppearance({ ...appearance, color: colorName })}
+                  aria-pressed={isSelected}
+                  className={`min-h-[40px] px-3.5 rounded-xl border text-xs font-semibold flex items-center gap-2 transition-colors ${
+                    isSelected
+                      ? 'border-slate-900 dark:border-white bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
+                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#171A21] text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <span
+                    className="w-3.5 h-3.5 rounded-full shrink-0"
+                    style={{ backgroundColor: swatch.main }}
+                  />
+                  <span>{colorName}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="appearance-color"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+              >
+                {messages.settings.accentColorLabel}
+              </label>
+              <select
+                id="appearance-color"
+                data-testid="appearance-color-select"
+                value={appearance.color}
+                onChange={(e) =>
+                  onChangeAppearance({ ...appearance, color: e.target.value as AccentColorName })
+                }
+                className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-white"
+              >
+                {(Object.keys(ACCENT_COLORS) as AccentColorName[]).map((colorName) => (
+                  <option key={colorName} value={colorName}>
+                    {colorName}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="appearance-theme"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+              >
+                {messages.settings.themeModeLabel}
+              </label>
+              <select
+                id="appearance-theme"
+                data-testid="appearance-theme-select"
+                value={appearance.theme}
+                onChange={(e) =>
+                  onChangeAppearance({ ...appearance, theme: e.target.value as ThemeMode })
+                }
+                className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-white"
+              >
+                <option value="Claro">{messages.settings.themeLight}</option>
+                <option value="Oscuro">{messages.settings.themeDark}</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="appearance-font"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+              >
+                {messages.settings.fontStyleLabel}
+              </label>
+              <select
+                id="appearance-font"
+                data-testid="appearance-font-select"
+                value={appearance.font}
+                onChange={(e) =>
+                  onChangeAppearance({ ...appearance, font: e.target.value as FontStyleName })
+                }
+                className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-white"
+              >
+                {(Object.keys(FONT_STYLES) as FontStyleName[]).map((fontName) => (
+                  <option key={fontName} value={fontName}>
+                    {fontName}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="appearance-size"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+              >
+                {messages.settings.fontSizeLabel}
+              </label>
+              <select
+                id="appearance-size"
+                data-testid="appearance-size-select"
+                value={appearance.size}
+                onChange={(e) =>
+                  onChangeAppearance({ ...appearance, size: e.target.value as FontSizeName })
+                }
+                className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-white"
+              >
+                <option value="Pequeña">Pequeña</option>
+                <option value="Mediana">Mediana</option>
+                <option value="Grande">Grande</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="appearance-sort"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+              >
+                {messages.settings.defaultSortLabel}
+              </label>
+              <select
+                id="appearance-sort"
+                data-testid="appearance-sort-select"
+                value={appearance.sort}
+                onChange={(e) =>
+                  onChangeAppearance({ ...appearance, sort: e.target.value as ProductSortOrder })
+                }
+                className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-white"
+              >
+                <option value="added">{messages.list.sortAdded}</option>
+                <option value="name">{messages.list.sortName}</option>
+                <option value="price">{messages.list.sortPrice}</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
         {/* Notifications Access Section */}
-        <section className="rounded-2xl bg-white dark:bg-stone-900 border border-[#E5E2D9] dark:border-stone-800 p-5 sm:p-6 space-y-5">
+        <section className="rounded-2xl bg-white dark:bg-[#171A21] border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-start gap-3.5">
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-950/10 dark:bg-emerald-900/40 text-emerald-900 dark:text-emerald-300 shrink-0">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 dark:bg-slate-800 text-emerald-900 dark:text-emerald-400 shrink-0">
                 {notificationsEnabled && browserPermission === 'granted' ? (
                   <BellRing className="w-5 h-5" />
                 ) : (
@@ -272,12 +445,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 )}
               </span>
               <div>
-                <h2 className="text-base font-bold text-stone-900 dark:text-white font-display">
+                <h2 className="text-base font-bold text-slate-900 dark:text-white font-display">
                   {messages.settings.notificationsTitle}
                 </h2>
-                <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   {messages.settings.currentStatus}{' '}
-                  <strong className="text-stone-800 dark:text-stone-200">{permissionLabel}</strong>
+                  <strong className="text-slate-800 dark:text-slate-200">{permissionLabel}</strong>
                 </p>
               </div>
             </div>
@@ -291,7 +464,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 className={`min-h-[44px] px-4 rounded-xl text-xs font-semibold flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
                   notificationsEnabled && browserPermission === 'granted'
                     ? 'bg-emerald-900 hover:bg-emerald-950 text-white'
-                    : 'bg-stone-900 hover:bg-stone-800 dark:bg-emerald-900 dark:hover:bg-emerald-950 text-white'
+                    : 'bg-slate-900 hover:bg-slate-800 dark:bg-emerald-900 dark:hover:bg-emerald-950 text-white'
                 }`}
               >
                 {notificationsEnabled && browserPermission === 'granted' ? (
@@ -310,7 +483,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <button
                 type="button"
                 onClick={handleTestNotification}
-                className="min-h-[44px] px-4 rounded-xl border border-[#E5E2D9] dark:border-stone-700 text-xs font-semibold text-stone-700 dark:text-stone-200 hover:bg-[#F6F5F0] dark:hover:bg-stone-800 whitespace-nowrap shrink-0"
+                className="min-h-[44px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
               >
                 {messages.settings.sendTestBtn}
               </button>
@@ -320,22 +493,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {statusNote && (
             <div
               role="status"
-              className="rounded-xl bg-[#F6F5F0] dark:bg-stone-800 px-4 py-3 text-xs font-medium text-emerald-950 dark:text-emerald-200"
+              className="rounded-xl bg-slate-50 dark:bg-slate-800 px-4 py-3 text-xs font-medium text-emerald-900 dark:text-emerald-300"
             >
               {statusNote}
             </div>
           )}
 
           {/* Default reminder preference */}
-          <div className="pt-4 border-t border-[#E5E2D9]/80 dark:border-stone-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <label
                 htmlFor="default-reminder-select"
-                className="block text-sm font-semibold text-stone-900 dark:text-white"
+                className="block text-sm font-semibold text-slate-900 dark:text-white"
               >
                 {messages.settings.defaultReminderTitle}
               </label>
-              <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 {messages.settings.defaultReminderSubtitle}
               </p>
             </div>
@@ -344,7 +517,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               id="default-reminder-select"
               value={defaultReminderTiming}
               onChange={(e) => onChangeDefaultReminderTiming(e.target.value as ReminderTiming)}
-              className="min-h-[44px] px-3.5 rounded-xl border border-[#E5E2D9] dark:border-stone-700 bg-white dark:bg-stone-800 text-sm text-stone-900 dark:text-white sm:w-56"
+              className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-white sm:w-56"
             >
               <option value="1_day_before">{messages.settings.reminder1Day}</option>
               <option value="same_day">{messages.settings.reminderSameDay}</option>
@@ -354,7 +527,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </select>
           </div>
 
-          <div className="pt-4 border-t border-[#E5E2D9]/80 dark:border-stone-800 flex items-start gap-2.5 text-xs text-stone-500 dark:text-stone-400 leading-relaxed">
+          <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex items-start gap-2.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
             <Info className="w-4 h-4 text-emerald-900 dark:text-emerald-400 shrink-0 mt-0.5" />
             <span>{messages.settings.mobileTipPrefix}</span>
           </div>
@@ -364,18 +537,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* Bottom Version & Creator Footer at the very bottom of Ajustes */}
       <footer
         aria-label="Información de versión y creador"
-        className="pt-6 border-t border-[#E5E2D9] dark:border-stone-800 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-stone-500 dark:text-stone-400 pb-4"
+        className="pt-6 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 pb-4"
       >
         <div className="flex items-center gap-2">
           <Info className="w-4 h-4 text-emerald-900 dark:text-emerald-400 shrink-0" />
           <span>
             MiCesta · {messages.settings.versionLabel}{' '}
-            <strong className="text-stone-800 dark:text-stone-200 tabular-nums">{APP_VERSION}</strong>
+            <strong className="text-slate-800 dark:text-slate-200 tabular-nums">{APP_VERSION}</strong>
           </span>
         </div>
         <div>
           {messages.settings.creatorLabel}{' '}
-          <strong className="text-stone-900 dark:text-stone-200">{APP_CREATOR}</strong>
+          <strong className="text-slate-900 dark:text-slate-200">{APP_CREATOR}</strong>
         </div>
       </footer>
     </div>

@@ -241,11 +241,119 @@ test('groupItemsByStore keeps registered empty stores ready and merges matching 
   assert.equal(groups[1].items[0].name, 'Aceite');
 });
 
-test('resolveRealisticProductPhotoUrl maps products to realistic local studio JPG photos', () => {
-  assert.equal(resolveRealisticProductPhotoUrl('Leche entera', 'Lácteos y Bebidas'), STUDIO_PRODUCT_PHOTOS.dairy);
+test('resolveRealisticProductPhotoUrl maps products to realistic local studio JPG photos without mixing potatoes and apples', () => {
+  assert.equal(resolveRealisticProductPhotoUrl('Patatas', 'Despensa'), STUDIO_PRODUCT_PHOTOS.potatoes);
+  assert.notEqual(resolveRealisticProductPhotoUrl('Patatas', 'Despensa'), STUDIO_PRODUCT_PHOTOS.apples);
+  assert.equal(resolveRealisticProductPhotoUrl('Tomates maduros', 'Frescos y Fruta'), STUDIO_PRODUCT_PHOTOS.vegetables);
+  assert.equal(resolveRealisticProductPhotoUrl('Plátanos de Canarias', 'Frescos y Fruta'), STUDIO_PRODUCT_PHOTOS.bananas_citrus);
   assert.equal(resolveRealisticProductPhotoUrl('Manzanas rojas', 'Frescos y Fruta'), STUDIO_PRODUCT_PHOTOS.apples);
+  assert.equal(resolveRealisticProductPhotoUrl('Queso curado', 'Lácteos y Bebidas'), STUDIO_PRODUCT_PHOTOS.cheese_yogurt);
+  assert.equal(resolveRealisticProductPhotoUrl('Agua mineral', 'Lácteos y Bebidas'), STUDIO_PRODUCT_PHOTOS.water_drinks);
+  assert.equal(resolveRealisticProductPhotoUrl('Pechuga de pollo', 'Carnes y Pescado'), STUDIO_PRODUCT_PHOTOS.meat);
+  assert.equal(resolveRealisticProductPhotoUrl('Leche entera', 'Lácteos y Bebidas'), STUDIO_PRODUCT_PHOTOS.dairy);
   assert.equal(resolveRealisticProductPhotoUrl('Pan de masa madre', 'Panadería y Café'), STUDIO_PRODUCT_PHOTOS.bread);
   assert.equal(resolveRealisticProductPhotoUrl('Salmón fresco', 'Carnes y Pescado'), STUDIO_PRODUCT_PHOTOS.salmon);
   assert.equal(resolveRealisticProductPhotoUrl('Detergente líquido', 'Limpieza y Hogar'), STUDIO_PRODUCT_PHOTOS.laundry);
 });
+
+test('formatStoreShareText formats an independent store list cleanly', async () => {
+  const { formatStoreShareText } = await import('./shopping');
+  const text = formatStoreShareText('Mercadona', [
+    {
+      id: '1',
+      name: 'Patatas',
+      price: 2.4,
+      quantity: 1,
+      store: 'Mercadona',
+      notes: '',
+      imageSource: 'none',
+      reminderTiming: 'none',
+      selected: true,
+      purchased: false,
+      category: 'Despensa',
+      createdAt: '2026-01-01',
+    },
+  ]);
+  assert.match(text, /Mercadona \(2,40 €\)/);
+  assert.match(text, /Patatas — 2,40 €/);
+});
+
+test('parseBulkQuickEntries splits comma-separated products and leading/trailing quantities', async () => {
+  const { parseBulkQuickEntries } = await import('./shopping');
+  const parsed = parseBulkQuickEntries('2 leche entera, pan de molde, patatas x3');
+  assert.deepEqual(parsed, [
+    { name: 'leche entera', quantity: 2 },
+    { name: 'pan de molde', quantity: 1 },
+    { name: 'patatas', quantity: 3 },
+  ]);
+  assert.deepEqual(parseBulkQuickEntries('   '), []);
+});
+
+test('sortShoppingItems orders by name or total price without mutating original array', async () => {
+  const { sortShoppingItems } = await import('./shopping');
+  const byName = sortShoppingItems(sampleItems, 'name');
+  assert.deepEqual(byName.map((i) => i.name), ['Aceite', 'Leche']);
+  const byPrice = sortShoppingItems(sampleItems, 'price');
+  assert.deepEqual(byPrice.map((i) => i.name), ['Aceite', 'Leche']);
+  const asAdded = sortShoppingItems([sampleItems[1], sampleItems[0]], 'added');
+  assert.deepEqual(asAdded.map((i) => i.name), ['Leche', 'Aceite']);
+});
+
+test('resolveProductEmoji matches food, household, fitness, and native user emojis cleanly', async () => {
+  const { resolveProductEmoji, extractExplicitEmoji, stripLeadingEmoji } = await import('./emojis');
+
+  // Fitness & sport
+  assert.equal(resolveProductEmoji('Pesas de 5kg', 'Deporte y Fitness'), '🏋️');
+  assert.equal(resolveProductEmoji('Gomas elásticas', 'Deporte y Fitness'), '🪢');
+  assert.equal(resolveProductEmoji('Esterilla yoga'), '🧘');
+
+  // Household & hardware
+  assert.equal(resolveProductEmoji('Papel higiénico'), '🧻');
+  assert.equal(resolveProductEmoji('Detergente líquido'), '🧺');
+  assert.equal(resolveProductEmoji('Bombilla LED'), '💡');
+  assert.equal(resolveProductEmoji('Destornillador'), '🔧');
+  assert.equal(resolveProductEmoji('Pilas AA'), '🔋');
+
+  // Groceries (including user complaint: patatas must NOT look like apples)
+  assert.equal(resolveProductEmoji('Patatas'), '🥔');
+  assert.equal(resolveProductEmoji('Manzanas'), '🍎');
+  assert.equal(resolveProductEmoji('Ibuprofeno 600mg'), '💊');
+
+  // Direct normal Unicode emoji compatibility
+  assert.equal(extractExplicitEmoji('🏋️ Mancuernas 10kg'), '🏋️');
+  assert.equal(resolveProductEmoji('🔥 Oferta sartén'), '🔥');
+  assert.equal(stripLeadingEmoji('🔥 Oferta sartén'), 'Oferta sartén');
+});
+
+test('suggestPackOptionsForProduct offers contextual group/pack options for eggs, potatoes, and milk', async () => {
+  const { suggestPackOptionsForProduct, INITIAL_STORE_OFFERS, formatStoreShareText } = await import(
+    './shopping'
+  );
+
+  const eggOptions = suggestPackOptionsForProduct('Huevos camperos');
+  assert.ok(eggOptions.includes('Docena (12)'));
+  assert.ok(eggOptions.includes('Media docena (6)'));
+
+  const potatoOptions = suggestPackOptionsForProduct('Patatas');
+  assert.ok(potatoOptions.includes('Bolsa / Malla'));
+  assert.ok(potatoOptions.includes('Por Kg'));
+
+  const milkOptions = suggestPackOptionsForProduct('Leche entera');
+  assert.ok(milkOptions.includes('Pack x6'));
+
+  const distinctStores = new Set(INITIAL_STORE_OFFERS.map((o) => o.store));
+  assert.ok(distinctStores.size >= 6);
+
+  const shareWithPack = formatStoreShareText('Mercadona', [
+    {
+      ...sampleItems[0],
+      name: 'Huevos',
+      packUnit: 'Docena (12)',
+      price: 2.5,
+      quantity: 1,
+    },
+  ]);
+  assert.match(shareWithPack, /Huevos \(Docena \(12\)\)/);
+});
+
 

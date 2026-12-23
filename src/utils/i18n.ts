@@ -179,6 +179,25 @@ export interface Messages {
     uploadPhotoQuick: string;
     changePhotoQuick: string;
     directoryHint: string;
+    shareStore: string;
+    shareCopied: string;
+    dictateBtn: string;
+    sortLabel: string;
+    sortAdded: string;
+    sortName: string;
+    sortPrice: string;
+    undoDelete: string;
+    storesShort: string;
+    nothingPending: string;
+    pendingItemsCount: string;
+    otherStorePlaceholder: string;
+    openStoreBtn: string;
+    viewFullListBtn: string;
+    clearBoughtBtn: string;
+    pendingSummary: string;
+    setPriceBtn: string;
+    scanOrPriceBtn: string;
+    totalPriceLabel: string;
   };
   basket: {
     title: string;
@@ -216,6 +235,10 @@ export interface Messages {
     aiButton: string;
     yourStores: string;
     allOffers: string;
+    filterAllStores: string;
+    filterMyStores: string;
+    live247Badge: string;
+    updatedAtLabel: string;
     yourStoreBadge: string;
     youSave: string;
     add: string;
@@ -224,6 +247,8 @@ export interface Messages {
     addStoreBtn: string;
     emptyStoresTitle: string;
     emptyStoresBody: string;
+    emptyMyStoresTitle: string;
+    emptyMyStoresBody: string;
   };
   settings: {
     title: string;
@@ -256,6 +281,15 @@ export interface Messages {
     reminder2Days: string;
     reminder1Week: string;
     reminderNone: string;
+    appearanceTitle: string;
+    appearanceSubtitle: string;
+    accentColorLabel: string;
+    themeModeLabel: string;
+    themeLight: string;
+    themeDark: string;
+    fontStyleLabel: string;
+    fontSizeLabel: string;
+    defaultSortLabel: string;
   };
   modal: {
     editTitle: string;
@@ -313,12 +347,12 @@ const ES: Messages = {
         body: 'Añade un sitio (ej. Mercadona), pulsa para entrar en su lista y lleva su cuenta por separado.',
       },
       scanner: {
-        title: '2. Escanear código y precio',
-        body: 'Pulsa aquí para leer el código de barras con la cámara y rellenar el producto automáticamente.',
+        title: '2. Añadir mediante escaneo',
+        body: 'Pulsa aquí para leer el QR o código de barras, ver su foto e info, poner el precio y añadirlo.',
       },
       add: {
-        title: '3. Producto con foto real y alertas',
-        body: 'Importa tu foto con un toque. Si no subes una, la app busca una foto real del producto sola.',
+        title: '3. Añade dentro de tu tienda',
+        body: 'Entra en un supermercado o tienda para añadir productos, elegir emoji o foto y escanear.',
       },
       basket: {
         title: '4. Cesta por tienda y próximas compras',
@@ -335,10 +369,10 @@ const ES: Messages = {
     },
   },
   list: {
-    title: 'Tus sitios de compra',
+    title: '¿Dónde vas a comprar?',
     subtitle: 'Toca un sitio para entrar en su lista. Cada tienda lleva su propia cuenta independiente.',
-    scanCode: 'Escanear código',
-    scanShort: 'Escanear',
+    scanCode: 'Añadir mediante escaneo',
+    scanShort: 'Añadir mediante escaneo',
     quickPricePlaceholder: 'Precio €',
     addBtn: 'Añadir',
     searchPlaceholder: 'Buscar producto o nota...',
@@ -348,21 +382,21 @@ const ES: Messages = {
     selectAll: 'Seleccionar todos',
     deselectAll: 'Deseleccionar todos',
     productsCountOf: '{shown} de {total} productos',
-    emptyListTitle: 'Añade tu primer sitio de compra',
+    emptyListTitle: 'No hay sitios añadidos todavía',
     emptyFilteredTitle: 'No hay productos con ese filtro',
-    emptyBody: 'Escribe arriba el nombre de tu tienda (ej. Mercadona, Froiz...) y toca encima para entrar a su lista.',
+    emptyBody: 'Escribe abajo el nombre del sitio donde vas a comprar (ej. Mercadona, Lidl, Froiz...) y pulsa Abrir.',
     edit: 'Editar',
     noticePrefix: 'Aviso',
     unassignedStore: 'Sin lugar asignado',
     storeItemCount: '{count} prod.',
-    addStoreHeading: 'Añadir sitio donde compras',
-    addStorePlaceholder: 'Nombre del sitio (ej. Mercadona, Froiz...)',
-    addStoreBtn: 'Añadir sitio',
-    addInStorePlaceholder: 'Añadir producto en {store}...',
-    addMoreDetailsBtn: 'Foto / fecha',
+    addStoreHeading: 'Añadir tienda o lugar',
+    addStorePlaceholder: 'Añadir sitio (ej. Mercadona, Lidl...)',
+    addStoreBtn: 'Abrir',
+    addInStorePlaceholder: 'Ej.: 2 patatas, huevos, leche',
+    addMoreDetailsBtn: 'Detalles / foto',
     emptyStoreBody: 'Todavía no hay productos en {store}. Escríbelos arriba y se sumarán solo a la cuenta de {store}.',
     removeEmptyStore: 'Quitar sitio',
-    backToStores: 'Volver a sitios',
+    backToStores: 'Tiendas',
     enterStore: 'Entrar',
     independentAccount: 'Cuenta independiente',
     storeTotalLabel: 'Total en {store}',
@@ -370,6 +404,25 @@ const ES: Messages = {
     uploadPhotoQuick: 'Subir foto',
     changePhotoQuick: 'Cambiar foto',
     directoryHint: 'Cada lugar calcula únicamente sus propios productos.',
+    shareStore: 'Compartir',
+    shareCopied: 'Lista de {store} copiada para compartir.',
+    dictateBtn: 'Dictar por voz',
+    sortLabel: 'Ordenar',
+    sortAdded: 'Como lo añadí',
+    sortName: 'Por nombre',
+    sortPrice: 'Por precio',
+    undoDelete: 'Deshacer',
+    storesShort: 'Tiendas',
+    nothingPending: 'Nada pendiente',
+    pendingItemsCount: '{count} por comprar',
+    otherStorePlaceholder: 'Otra tienda',
+    openStoreBtn: 'Abrir',
+    viewFullListBtn: 'Ver lista completa',
+    clearBoughtBtn: 'Borrar comprados ({count})',
+    pendingSummary: 'Pendiente: {count} · {total}',
+    setPriceBtn: 'Poner precio',
+    scanOrPriceBtn: 'Escanear o añadir con precio',
+    totalPriceLabel: 'Precio Total: {total}',
   },
   basket: {
     title: 'Cesta de compra',
@@ -402,19 +455,25 @@ const ES: Messages = {
     addToBasket: 'Añadir a cesta',
   },
   offers: {
-    title: 'Ofertas de tus tiendas',
-    subtitle: 'Promociones ordenadas según los lugares donde compras habitualmente.',
-    aiButton: 'Recomendar ofertas con IA',
-    yourStores: 'Tus lugares habituales',
-    allOffers: 'Todas las ofertas',
+    title: 'Ofertas de supermercados',
+    subtitle: 'Promociones de todos los supermercados actualizadas en directo 24/7.',
+    aiButton: 'Actualizar ahora',
+    yourStores: 'Tus lugares de compra',
+    allOffers: 'Todos los supermercados',
+    filterAllStores: 'Todos los supermercados',
+    filterMyStores: 'Solo mis sitios',
+    live247Badge: 'En directo 24/7',
+    updatedAtLabel: 'Actualizado',
     yourStoreBadge: 'Tu tienda',
     youSave: 'Ahorras',
     add: 'Añadir',
     added: 'En la lista',
     addStorePlaceholder: 'Añadir lugar (ej. Mercadona, Froiz...)',
     addStoreBtn: 'Añadir lugar',
-    emptyStoresTitle: 'Todavía no hay lugares añadidos',
-    emptyStoresBody: 'Añade arriba un lugar de compra o entra en tus sitios para ver ofertas de tus tiendas.',
+    emptyStoresTitle: 'No hay ofertas para mostrar ahora',
+    emptyStoresBody: 'Prueba a cambiar a Todos los supermercados o pulsa Actualizar ahora.',
+    emptyMyStoresTitle: 'Todavía no has añadido tus sitios de compra',
+    emptyMyStoresBody: 'Añade tiendas en la pestaña Lista o aquí arriba para filtrar solo tus supermercados.',
   },
   settings: {
     title: 'Ajustes',
@@ -447,6 +506,15 @@ const ES: Messages = {
     reminder2Days: '2 días antes',
     reminder1Week: '1 semana antes',
     reminderNone: 'Sin alerta automática',
+    appearanceTitle: 'Apariencia y orden',
+    appearanceSubtitle: 'Personaliza el color principal, modo claro u oscuro, letra y orden de lista.',
+    accentColorLabel: 'Color principal',
+    themeModeLabel: 'Apariencia',
+    themeLight: 'Claro',
+    themeDark: 'Oscuro',
+    fontStyleLabel: 'Estilo de letra',
+    fontSizeLabel: 'Tamaño de letra',
+    defaultSortLabel: 'Ordenar productos',
   },
   modal: {
     editTitle: 'Editar producto',
@@ -526,10 +594,10 @@ const EN: Messages = {
     },
   },
   list: {
-    title: 'Your shopping places',
+    title: 'Where are you shopping?',
     subtitle: 'Tap a store to open its list. Every place keeps its own independent account.',
-    scanCode: 'Scan barcode',
-    scanShort: 'Scan',
+    scanCode: 'Add via scan',
+    scanShort: 'Add via scan',
     quickPricePlaceholder: 'Price €',
     addBtn: 'Add',
     searchPlaceholder: 'Search product or note...',
@@ -539,21 +607,21 @@ const EN: Messages = {
     selectAll: 'Select all',
     deselectAll: 'Deselect all',
     productsCountOf: '{shown} of {total} items',
-    emptyListTitle: 'Add your first shopping place',
+    emptyListTitle: 'No shopping places yet',
     emptyFilteredTitle: 'No items match this filter',
-    emptyBody: 'Type a store name above (e.g. Mercadona, Aldi...) and tap it to enter its shopping list.',
+    emptyBody: 'Type your first store name below (e.g. Mercadona, Aldi...) and tap Open.',
     edit: 'Edit',
     noticePrefix: 'Alert',
     unassignedStore: 'No store set',
     storeItemCount: '{count} items',
-    addStoreHeading: 'Add a place where you shop',
-    addStorePlaceholder: 'Store name (e.g. Mercadona, Froiz...)',
-    addStoreBtn: 'Add store',
-    addInStorePlaceholder: 'Add item in {store}...',
-    addMoreDetailsBtn: 'Photo / date',
+    addStoreHeading: 'Add store',
+    addStorePlaceholder: 'Add store (e.g. Mercadona, Aldi...)',
+    addStoreBtn: 'Open',
+    addInStorePlaceholder: 'E.g. 2 potatoes, eggs, milk',
+    addMoreDetailsBtn: 'Photo / pack',
     emptyStoreBody: 'No items in {store} yet. Add them above and they will count only toward {store}.',
     removeEmptyStore: 'Remove place',
-    backToStores: 'Back to places',
+    backToStores: 'Stores',
     enterStore: 'Open',
     independentAccount: 'Independent account',
     storeTotalLabel: 'Total at {store}',
@@ -561,6 +629,25 @@ const EN: Messages = {
     uploadPhotoQuick: 'Upload photo',
     changePhotoQuick: 'Change photo',
     directoryHint: 'Each store totals only its own products.',
+    shareStore: 'Share',
+    shareCopied: '{store} list copied to clipboard.',
+    dictateBtn: 'Voice dictate',
+    sortLabel: 'Sort',
+    sortAdded: 'As added',
+    sortName: 'By name',
+    sortPrice: 'By price',
+    undoDelete: 'Undo',
+    storesShort: 'Stores',
+    nothingPending: 'Nothing yet',
+    pendingItemsCount: '{count} to buy',
+    otherStorePlaceholder: 'Another store',
+    openStoreBtn: 'Open',
+    viewFullListBtn: 'View full list',
+    clearBoughtBtn: 'Clear bought ({count})',
+    pendingSummary: 'To buy: {count} · {total}',
+    setPriceBtn: 'Set price',
+    scanOrPriceBtn: 'Scan or add with price',
+    totalPriceLabel: 'Total Price: {total}',
   },
   basket: {
     title: 'Shopping basket',
@@ -593,19 +680,25 @@ const EN: Messages = {
     addToBasket: 'Add to basket',
   },
   offers: {
-    title: 'Offers from your stores',
-    subtitle: 'Promotions matched to the places where you shop.',
-    aiButton: 'Recommend AI offers',
+    title: 'Supermarket offers',
+    subtitle: 'Live promotions across all supermarkets updated 24/7.',
+    aiButton: 'Refresh now',
     yourStores: 'Your shopping places',
-    allOffers: 'All offers',
+    allOffers: 'All supermarkets',
+    filterAllStores: 'All supermarkets',
+    filterMyStores: 'Only my stores',
+    live247Badge: 'Live 24/7',
+    updatedAtLabel: 'Updated',
     yourStoreBadge: 'Your store',
     youSave: 'Save',
     add: 'Add',
     added: 'In list',
     addStorePlaceholder: 'Add a shopping place...',
     addStoreBtn: 'Add place',
-    emptyStoresTitle: 'No shopping places yet',
-    emptyStoresBody: 'Add a place above or save products in your stores to unlock matched offers.',
+    emptyStoresTitle: 'No offers to show right now',
+    emptyStoresBody: 'Switch to All supermarkets or tap Refresh now.',
+    emptyMyStoresTitle: 'You have not added any stores yet',
+    emptyMyStoresBody: 'Add stores in List or above to filter offers only for your stores.',
   },
   settings: {
     title: 'Settings',
@@ -638,6 +731,15 @@ const EN: Messages = {
     reminder2Days: '2 days before',
     reminder1Week: '1 week before',
     reminderNone: 'No automatic alert',
+    appearanceTitle: 'Appearance & sorting',
+    appearanceSubtitle: 'Customize accent color, light/dark mode, typography, and default list order.',
+    accentColorLabel: 'Accent color',
+    themeModeLabel: 'Theme',
+    themeLight: 'Light',
+    themeDark: 'Dark',
+    fontStyleLabel: 'Font style',
+    fontSizeLabel: 'Font size',
+    defaultSortLabel: 'Sort products',
   },
   modal: {
     editTitle: 'Edit product',
@@ -713,7 +815,7 @@ const TRANSLATIONS: Record<LanguageCode, Messages> = {
       finish: 'Finalitzar',
       skipTutorial: 'Saltar tutorial',
     },
-    list: { title: 'Els teus llocs de compra', backToStores: 'Tornar als llocs', scanCode: 'Escanejar codi', addBtn: 'Afegir' },
+    list: { title: 'Els teus llocs de compra', backToStores: 'Tornar als llocs', scanCode: 'Escanejar codi', addBtn: 'Afegir', shareStore: 'Compartir' },
     basket: { title: 'Cistella de compra', tabToBuy: 'Per comprar', tabUpcoming: 'Compres properes' },
     offers: { title: 'Ofertes de les teves botigues' },
     settings: { title: 'Configuració', languageTitle: 'Idioma de l’aplicació', tutorialTitle: 'Tutorial ràpid d’ús', replayTutorial: 'Tornar a veure el tutorial', notificationsTitle: 'Accés a notificacions', versionLabel: 'Versió', creatorLabel: 'Creador:' },
@@ -746,7 +848,7 @@ const TRANSLATIONS: Record<LanguageCode, Messages> = {
       finish: 'Terminer',
       skipTutorial: 'Passer le tutoriel',
     },
-    list: { title: 'Vos lieux d’achat', backToStores: 'Retour aux magasins', scanCode: 'Scanner le code', scanShort: 'Scanner', addBtn: 'Ajouter' },
+    list: { title: 'Vos lieux d’achat', backToStores: 'Retour aux magasins', scanCode: 'Scanner le code', scanShort: 'Scanner', addBtn: 'Ajouter', shareStore: 'Partager' },
     basket: { title: 'Panier d’achats', tabToBuy: 'À acheter', tabUpcoming: 'Achats à venir', bought: 'Acheté', remove: 'Retirer' },
     offers: { title: 'Offres de vos magasins', add: 'Ajouter' },
     settings: {
@@ -774,7 +876,7 @@ const TRANSLATIONS: Record<LanguageCode, Messages> = {
       finish: 'Concluir',
       skipTutorial: 'Saltar tutorial',
     },
-    list: { title: 'Os seus locais de compra', backToStores: 'Voltar aos locais', scanCode: 'Ler código', scanShort: 'Ler', addBtn: 'Adicionar' },
+    list: { title: 'Os seus locais de compra', backToStores: 'Voltar aos locais', scanCode: 'Ler código', scanShort: 'Ler', addBtn: 'Adicionar', shareStore: 'Partilhar' },
     basket: { title: 'Cesta de compras', tabToBuy: 'Para comprar', tabUpcoming: 'Próximas compras', bought: 'Comprado', remove: 'Remover' },
     offers: { title: 'Ofertas das suas lojas', add: 'Adicionar' },
     settings: { title: 'Definições', languageTitle: 'Idioma da aplicação', searchLanguagePlaceholder: 'Pesquisar idioma...', tutorialTitle: 'Tutorial rápido', replayTutorial: 'Rever tutorial', notificationsTitle: 'Acesso às notificações', versionLabel: 'Versão', creatorLabel: 'Criador:' },
@@ -793,7 +895,7 @@ const TRANSLATIONS: Record<LanguageCode, Messages> = {
       finish: 'Fine',
       skipTutorial: 'Salta tutorial',
     },
-    list: { title: 'I tuoi negozi', backToStores: 'Torna ai negozi', scanCode: 'Scansiona codice', scanShort: 'Scansiona', addBtn: 'Aggiungi' },
+    list: { title: 'I tuoi negozi', backToStores: 'Torna ai negozi', scanCode: 'Scansiona codice', scanShort: 'Scansiona', addBtn: 'Aggiungi', shareStore: 'Condividi' },
     basket: { title: 'Carrello della spesa', tabToBuy: 'Da comprare', tabUpcoming: 'Prossimi acquisti', bought: 'Acquistato', remove: 'Rimuovi' },
     offers: { title: 'Offerte dei tuoi negozi', add: 'Aggiungi' },
     settings: { title: 'Impostazioni', languageTitle: 'Lingua dell’app', searchLanguagePlaceholder: 'Cerca lingua...', tutorialTitle: 'Tutorial rapido', replayTutorial: 'Rivedi tutorial', notificationsTitle: 'Accesso notifiche', versionLabel: 'Versione', creatorLabel: 'Creatore:' },
@@ -812,7 +914,7 @@ const TRANSLATIONS: Record<LanguageCode, Messages> = {
       finish: 'Fertig',
       skipTutorial: 'Anleitung überspringen',
     },
-    list: { title: 'Deine Einkaufsorte', backToStores: 'Zurück zu den Orten', scanCode: 'Barcode scannen', scanShort: 'Scannen', addBtn: 'Hinzufügen' },
+    list: { title: 'Deine Einkaufsorte', backToStores: 'Zurück zu den Orten', scanCode: 'Barcode scannen', scanShort: 'Scannen', addBtn: 'Hinzufügen', shareStore: 'Teilen' },
     basket: { title: 'Einkaufskorb', tabToBuy: 'Zu kaufen', tabUpcoming: 'Nächste Einkäufe', bought: 'Gekauft', remove: 'Entfernen' },
     offers: { title: 'Angebote deiner Märkte', add: 'Hinzufügen' },
     settings: { title: 'Einstellungen', languageTitle: 'App-Sprache', searchLanguagePlaceholder: 'Sprache suchen...', tutorialTitle: 'Kurzanleitung', replayTutorial: 'Anleitung erneut ansehen', notificationsTitle: 'Benachrichtigungen', versionLabel: 'Version', creatorLabel: 'Ersteller:' },
@@ -831,7 +933,7 @@ const TRANSLATIONS: Record<LanguageCode, Messages> = {
       finish: 'Finalizează',
       skipTutorial: 'Sari peste ghid',
     },
-    list: { title: 'Locurile tale de cumpărături', backToStores: 'Înapoi la magazine', scanCode: 'Scanează cod', scanShort: 'Scanează', addBtn: 'Adaugă' },
+    list: { title: 'Locurile tale de cumpărături', backToStores: 'Înapoi la magazine', scanCode: 'Scanează cod', scanShort: 'Scanează', addBtn: 'Adaugă', shareStore: 'Distribuie' },
     basket: { title: 'Coș de cumpărături', tabToBuy: 'De cumpărat', tabUpcoming: 'Cumpărături viitoare', bought: 'Cumpărat', remove: 'Scoate' },
     offers: { title: 'Oferte din magazinele tale', add: 'Adaugă' },
     settings: { title: 'Setări', languageTitle: 'Limba aplicației', searchLanguagePlaceholder: 'Caută limba...', tutorialTitle: 'Ghid rapid', replayTutorial: 'Vezi ghidul din nou', notificationsTitle: 'Acces notificări', versionLabel: 'Versiune', creatorLabel: 'Creator:' },

@@ -42,9 +42,24 @@ test('getMessages returns complete translated strings without Android tab keys',
     assert.ok(msgs.nav.list.length > 0);
     assert.ok(msgs.list.backToStores.length > 0);
     assert.ok(msgs.list.independentAccount.length > 0);
+    assert.ok(msgs.list.totalPriceLabel.includes('{total}'));
   }
 });
 
 test('formatTemplate substitutes placeholders cleanly', () => {
   assert.equal(formatTemplate('Paso {current} de {total}', { current: 2, total: 6 }), 'Paso 2 de 6');
+  assert.equal(
+    formatTemplate(getMessages('es').list.totalPriceLabel, { total: '14,90 €' }),
+    'Precio Total: 14,90 €'
+  );
 });
+
+test('ES messages reflect scan rename, patatas placeholder, empty store start, and offer filters', () => {
+  const es = getMessages('es');
+  assert.equal(es.list.scanShort, 'Añadir mediante escaneo');
+  assert.ok(es.list.addInStorePlaceholder.toLowerCase().includes('patatas'));
+  assert.equal(es.offers.filterAllStores, 'Todos los supermercados');
+  assert.equal(es.offers.filterMyStores, 'Solo mis sitios');
+  assert.ok(es.offers.live247Badge.includes('24/7'));
+});
+

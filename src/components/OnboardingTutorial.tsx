@@ -172,12 +172,12 @@ export const OnboardingTutorial: React.FC<OnboardingTutorialProps> = ({
         aria-modal="true"
         aria-labelledby="onboarding-lang-title"
         data-testid="language-onboarding-modal"
-        className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/65 backdrop-blur-sm p-4"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-4"
       >
-        <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-stone-900 border border-[#E5E2D9] dark:border-stone-800 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
-          <div className="px-5 pt-5 pb-4 border-b border-[#E5E2D9] dark:border-stone-800 flex items-start justify-between gap-3">
+        <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-[#171A21] border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+          <div className="px-5 pt-5 pb-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
             <div className="flex items-start gap-3">
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-950/10 dark:bg-emerald-900/40 text-emerald-900 dark:text-emerald-300 shrink-0">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 dark:bg-slate-800 text-emerald-900 dark:text-emerald-400 shrink-0">
                 <Globe className="w-5 h-5" />
               </span>
               <div>
@@ -186,11 +186,11 @@ export const OnboardingTutorial: React.FC<OnboardingTutorialProps> = ({
                 </p>
                 <h2
                   id="onboarding-lang-title"
-                  className="text-xl font-bold text-stone-900 dark:text-white tracking-tight font-display"
+                  className="text-xl font-bold text-slate-900 dark:text-white tracking-tight font-display"
                 >
                   {messages.onboarding.languageTitle}
                 </h2>
-                <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   {messages.onboarding.languageSubtitle}
                 </p>
               </div>
@@ -200,7 +200,7 @@ export const OnboardingTutorial: React.FC<OnboardingTutorialProps> = ({
               type="button"
               onClick={onComplete}
               aria-label={messages.onboarding.skipAll}
-              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800"
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               <X className="w-5 h-5" />
             </button>
@@ -208,7 +208,7 @@ export const OnboardingTutorial: React.FC<OnboardingTutorialProps> = ({
 
           <div className="px-5 pt-4 pb-2">
             <div className="relative">
-              <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="search"
                 value={langSearch}
@@ -217,14 +217,14 @@ export const OnboardingTutorial: React.FC<OnboardingTutorialProps> = ({
                 aria-label={messages.onboarding.searchPlaceholder}
                 data-testid="onboarding-language-search"
                 autoFocus
-                className="w-full min-h-[46px] pl-10 pr-4 rounded-xl border border-[#E5E2D9] dark:border-stone-700 bg-[#F6F5F0] dark:bg-stone-800 text-sm text-stone-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-800"
+                className="w-full min-h-[46px] pl-10 pr-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-900"
               />
             </div>
           </div>
 
           <div className="px-5 py-2 overflow-y-auto flex-1 space-y-2">
             {filteredLanguages.length === 0 ? (
-              <p className="text-sm text-stone-500 dark:text-stone-400 text-center py-6">
+              <p className="text-sm text-slate-500 dark:text-slate-400 text-center py-6">
                 {messages.onboarding.noLanguageResults}
               </p>
             ) : (
@@ -239,13 +239,13 @@ export const OnboardingTutorial: React.FC<OnboardingTutorialProps> = ({
                       onClick={() => onSelectLanguage(lang.code)}
                       className={`min-h-[52px] px-3.5 py-2.5 rounded-xl border text-left flex items-center justify-between gap-2 transition-colors ${
                         active
-                          ? 'border-emerald-900 bg-emerald-950/5 dark:bg-emerald-950/50 text-stone-900 dark:text-white'
-                          : 'border-[#E5E2D9] dark:border-stone-800 bg-white dark:bg-stone-900 hover:bg-[#F6F5F0] dark:hover:bg-stone-800 text-stone-800 dark:text-stone-100'
+                          ? 'border-emerald-900 bg-emerald-50 dark:bg-slate-800 text-slate-900 dark:text-white'
+                          : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#171A21] hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100'
                       }`}
                     >
                       <div className="min-w-0">
                         <div className="text-sm font-semibold truncate">{lang.nativeName}</div>
-                        <div className="text-[11px] text-stone-500 dark:text-stone-400 truncate">
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                           {lang.spanishName !== lang.nativeName
                             ? `${lang.spanishName} · ${lang.englishName}`
                             : lang.regionHint}
@@ -263,11 +263,11 @@ export const OnboardingTutorial: React.FC<OnboardingTutorialProps> = ({
             )}
           </div>
 
-          <div className="px-5 py-4 border-t border-[#E5E2D9] dark:border-stone-800 flex items-center justify-between gap-3 bg-[#F6F5F0]/80 dark:bg-stone-900">
+          <div className="px-5 py-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 bg-slate-50 dark:bg-[#171A21]">
             <button
               type="button"
               onClick={onComplete}
-              className="min-h-[44px] px-4 rounded-xl text-xs font-semibold text-stone-600 dark:text-stone-300 hover:bg-stone-200/70 dark:hover:bg-stone-800 whitespace-nowrap"
+              className="min-h-[44px] px-4 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 whitespace-nowrap"
             >
               {messages.onboarding.skipAll}
             </button>
@@ -324,7 +324,7 @@ export const OnboardingTutorial: React.FC<OnboardingTutorialProps> = ({
     >
       {!targetRect && (
         <div
-          className="fixed inset-0 bg-stone-950/65 backdrop-blur-[1px]"
+          className="fixed inset-0 bg-slate-950/65 backdrop-blur-[1px]"
           onClick={onComplete}
         />
       )}
@@ -338,13 +338,13 @@ export const OnboardingTutorial: React.FC<OnboardingTutorialProps> = ({
             left: targetRect.left,
             width: targetRect.width,
             height: targetRect.height,
-            boxShadow: '0 0 0 9999px rgba(12, 10, 9, 0.65)',
+            boxShadow: '0 0 0 9999px rgba(14, 16, 21, 0.65)',
           }}
         />
       )}
 
       <div
-        className="fixed rounded-2xl bg-white dark:bg-stone-900 border border-[#E5E2D9] dark:border-stone-700 shadow-2xl p-4 sm:p-5 space-y-3 transition-all duration-200"
+        className="fixed rounded-2xl bg-white dark:bg-[#171A21] border border-slate-200 dark:border-slate-700 shadow-2xl p-4 sm:p-5 space-y-3 transition-all duration-200"
         style={{
           width: cardWidth,
           left: clampedLeft,
@@ -382,7 +382,7 @@ export const OnboardingTutorial: React.FC<OnboardingTutorialProps> = ({
           <button
             type="button"
             onClick={onComplete}
-            className="min-h-[32px] px-2 rounded-lg text-xs font-semibold text-stone-500 hover:text-stone-900 dark:text-stone-400 dark:hover:text-white"
+            className="min-h-[32px] px-2 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
           >
             {messages.onboarding.skipTutorial}
           </button>
@@ -391,11 +391,11 @@ export const OnboardingTutorial: React.FC<OnboardingTutorialProps> = ({
         <div className="space-y-1">
           <h3
             id="tutorial-step-title"
-            className="text-base font-bold text-stone-900 dark:text-white leading-snug font-display"
+            className="text-base font-bold text-slate-900 dark:text-white leading-snug font-display"
           >
             {stepCopy.title}
           </h3>
-          <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-300 leading-relaxed">
+          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
             {stepCopy.body}
           </p>
         </div>
@@ -409,7 +409,7 @@ export const OnboardingTutorial: React.FC<OnboardingTutorialProps> = ({
                   ? 'w-5 bg-emerald-900 dark:bg-emerald-400'
                   : idx < stepIndex
                     ? 'w-2 bg-emerald-700/40 dark:bg-emerald-800'
-                    : 'w-2 bg-stone-200 dark:bg-stone-700'
+                    : 'w-2 bg-slate-200 dark:bg-slate-700'
               }`}
             />
           ))}
@@ -420,7 +420,7 @@ export const OnboardingTutorial: React.FC<OnboardingTutorialProps> = ({
             type="button"
             onClick={() => setStepIndex((s) => Math.max(0, s - 1))}
             disabled={stepIndex === 0}
-            className="min-h-[42px] px-3.5 rounded-xl border border-[#E5E2D9] dark:border-stone-700 text-xs font-semibold text-stone-700 dark:text-stone-200 disabled:opacity-35 flex items-center gap-1"
+            className="min-h-[42px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 disabled:opacity-35 flex items-center gap-1"
           >
             <ChevronLeft className="w-4 h-4" />
             <span>{messages.onboarding.back}</span>

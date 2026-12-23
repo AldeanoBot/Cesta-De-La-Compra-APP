@@ -3,13 +3,24 @@
 
 @layer base {
   :root {
-    --font-display: 'Fraunces', Georgia, serif;
+    --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --accent-main: #059669;
+    --accent-dark: #047857;
+    --accent-soft: #ECFDF5;
+    --accent-on-dark: #34D399;
   }
 
   body {
     font-family: var(--font-sans);
+    background-color: #F7F8FA;
+    color: #0F172A;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  html.dark body {
+    background-color: #0E1015;
+    color: #F1F5F9;
   }
 
   h1, h2, h3, .font-display {
@@ -19,6 +30,10 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.text-balance {
+  text-wrap: balance;
 }
 
 .pb-safe {
