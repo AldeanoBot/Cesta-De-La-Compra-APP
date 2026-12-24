@@ -338,18 +338,26 @@ export default function App() {
   ) => {
     registerStoreIfNeeded(itemData.store);
     if (itemData.barcode) {
-      setLearnedBarcodes((prev) => ({
-        ...prev,
-        [itemData.barcode!]: {
-          barcode: itemData.barcode!,
-          name: itemData.name,
-          price: itemData.price,
-          store: itemData.store,
-          category: itemData.category,
-          notes: itemData.notes,
-          imageUrl: itemData.imageUrl,
-        },
-      }));
+      setLearnedBarcodes((prev) => {
+        const existing = prev[itemData.barcode!];
+        const nextPricesByStore = { ...(existing?.pricesByStore || {}) };
+        if (itemData.store.trim() && itemData.price > 0) {
+          nextPricesByStore[itemData.store.trim().toLowerCase()] = itemData.price;
+        }
+        return {
+          ...prev,
+          [itemData.barcode!]: {
+            barcode: itemData.barcode!,
+            name: itemData.name,
+            price: itemData.price,
+            store: itemData.store,
+            category: itemData.category,
+            notes: itemData.notes,
+            imageUrl: itemData.imageUrl,
+            pricesByStore: nextPricesByStore,
+          },
+        };
+      });
     }
 
     const hasRealPhoto =
@@ -404,7 +412,7 @@ export default function App() {
   };
 
   const handleApplyScannedProduct = (scanned: ScannedProductResult) => {
-    const locked = modalDefaultStore || scannerDefaultStore || scanned.store;
+    const locked = modalDefaultStore || scanned.store || scannerDefaultStore;
     if (!locked) return;
 
     // When opened inside ProductFormModal, populate the open form fields
@@ -798,7 +806,8 @@ export default function App() {
       {toastMsg && (
         <div
           role="status"
-          className="fixed bottom-20 md:bottom-6 left-4 z-40 rounded-xl bg-slate-900 dark:bg-slate-800 text-white px-4 py-2 text-xs font-semibold shadow-lg whitespace-nowrap pointer-events-none"
+          data-testid="app-toast"
+          className="fixed bottom-20 md:bottom-6 left-4 right-4 sm:right-auto sm:max-w-md z-40 rounded-xl bg-slate-900 dark:bg-slate-800 text-white px-4 py-2.5 text-xs font-semibold shadow-lg pointer-events-none"
         >
           {toastMsg}
         </div>
@@ -850,6 +859,7 @@ export default function App() {
       <BarcodeScannerModal
         isOpen={isScannerOpen}
         defaultStore={scannerDefaultStore}
+        userStores={userStores}
         onClose={() => setIsScannerOpen(false)}
         onApplyProduct={handleApplyScannedProduct}
         learnedBarcodes={learnedBarcodes}

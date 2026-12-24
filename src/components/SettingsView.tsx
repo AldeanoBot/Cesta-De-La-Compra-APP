@@ -41,6 +41,8 @@ import {
 import {
   checkAllPermissionsStatus,
   hasBackendServerLikely,
+  isCapacitorNative,
+  requestExactAlarmsIfSupported,
   requestNotificationsPermissionNativeOrWeb,
   sendImmediateNotificationCrossPlatform,
   type PermissionStatusValue,
@@ -272,48 +274,73 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const handleRequestOrToggleNotifications = async () => {
     setStatusNote('');
 
-    if (notificationsEnabled && browserPermission === 'granted') {
-      onToggleNotificationsEnabled(false);
-      setStatusNote('Notificaciones silenciadas en MiCesta.');
-      return;
-    }
-
     const result: PermissionStatusValue = await requestNotificationsPermissionNativeOrWeb();
     setBrowserPermission(result);
 
     if (result === 'granted') {
-      onToggleNotificationsEnabled(true);
+      if (notificationsEnabled) {
+        onToggleNotificationsEnabled(false);
+        setStatusNote('Notificaciones silenciadas en MiCesta.');
+      } else {
+        await requestExactAlarmsIfSupported();
+        onToggleNotificationsEnabled(true);
+        setStatusNote(
+          '¡Notificaciones activadas! Recibirás avisos programados incluso con la app cerrada.'
+        );
+        await sendImmediateNotificationCrossPlatform(
+          'Notificaciones activadas en MiCesta',
+          'Ya puedes recibir alertas de tus próximas compras aunque cierres la app.',
+          1200
+        );
+      }
+      return;
+    }
+
+    const next = !notificationsEnabled;
+    onToggleNotificationsEnabled(next);
+    if (result === 'denied') {
       setStatusNote(
-        '¡Notificaciones activadas! Recibirás avisos programados incluso con la app cerrada.'
-      );
-      await sendImmediateNotificationCrossPlatform(
-        'Notificaciones activadas en MiCesta',
-        'Ya puedes recibir alertas de tus próximas compras aunque cierres la app.'
-      );
-    } else if (result === 'denied') {
-      onToggleNotificationsEnabled(false);
-      setStatusNote(
-        'Las notificaciones están bloqueadas. Actívalas en Ajustes de Android o permisos del sitio.'
+        next
+          ? 'Recordatorios activados en MiCesta. Si estás en el móvil y no aparecen arriba, activa Notificaciones en Ajustes > Aplicaciones > MiCesta (en vista previa web el navegador bloquea ventanas emergentes).'
+          : 'Avisos silenciados en MiCesta.'
       );
     } else {
-      const next = !notificationsEnabled;
-      onToggleNotificationsEnabled(next);
       setStatusNote(
-        next ? 'Avisos activados en MiCesta.' : 'Avisos desactivados.'
+        next
+          ? 'Avisos activados en MiCesta. En la app Android instalada se enviarán aunque cierres la app.'
+          : 'Avisos desactivados en MiCesta.'
       );
     }
   };
 
   const handleTestNotification = async () => {
     setStatusNote('');
+    if (!notificationsEnabled) {
+      onToggleNotificationsEnabled(true);
+    }
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      try {
+        navigator.vibrate([120, 60, 120]);
+      } catch {
+        // Ignore unsupported vibration
+      }
+    }
+    const native = isCapacitorNative();
     const sent = await sendImmediateNotificationCrossPlatform(
       'Prueba de alerta MiCesta',
-      'Así aparecerá tu recordatorio de compra incluso con la app cerrada.'
+      'Así aparecerá tu recordatorio de compra incluso con la app cerrada.',
+      native ? 5000 : 1200
     );
     if (sent) {
-      setStatusNote('Notificación de prueba enviada (se entregará en 1-2 segundos).');
+      setStatusNote(
+        native
+          ? '¡Prueba programada en 5 segundos! Cierra o minimiza MiCesta ahora para ver la notificación llegar.'
+          : 'Notificación de prueba enviada (revisa la bandeja de avisos de tu dispositivo).'
+      );
     } else {
-      setStatusNote('Concede primero el acceso a notificaciones arriba para enviar una prueba.');
+      setStatusNote(
+        'Este navegador web/vista previa bloquea las ventanas emergentes del sistema. En el APK de Android las alertas programadas sí llegan en 5s aunque la cierres.'
+      );
     }
   };
 
@@ -323,8 +350,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         ? messages.settings.statusAllowedActive
         : messages.settings.statusAllowedPaused
       : browserPermission === 'denied'
-        ? messages.settings.statusBlocked
-        : browserPermission === 'unsupported'
+        ? notificationsEnabled
+          ? 'Activos en MiCesta (bloqueados en navegador)'
+          : messages.settings.statusBlocked
+        : browserPermission === 'unsupported' || browserPermission === 'unavailable'
           ? messages.settings.statusInApp
           : messages.settings.statusPending;
 
@@ -461,10 +490,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </span>
               <div>
                 <h2 className="text-base font-bold text-slate-900 dark:text-white font-display">
-                  Permisos de Internet, Ubicación y Cámara
+                  Permisos de Internet, Ubicación, Cámara y Micrófono
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Revisa o concede en un paso el acceso a internet, GPS para ofertas cercanas, cámara y alertas.
+                  Revisa o concede en un paso el acceso a internet, GPS, cámara, micrófono y alertas.
                 </p>
               </div>
             </div>
@@ -665,7 +694,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <button
                 type="button"
                 role="switch"
-                aria-checked={notificationsEnabled && browserPermission !== 'denied'}
+                data-testid="settings-toggle-notifications-btn"
+                aria-checked={notificationsEnabled}
                 onClick={handleRequestOrToggleNotifications}
                 className={`min-h-[44px] px-4 rounded-xl text-xs font-semibold flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
                   notificationsEnabled && browserPermission === 'granted'
@@ -688,6 +718,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
               <button
                 type="button"
+                data-testid="settings-test-notification-btn"
                 onClick={handleTestNotification}
                 className="min-h-[44px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
               >
@@ -699,6 +730,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {statusNote && (
             <div
               role="status"
+              data-testid="settings-notifications-status-note"
               className="rounded-xl bg-slate-50 dark:bg-slate-800 px-4 py-3 text-xs font-medium text-emerald-900 dark:text-emerald-300"
             >
               {statusNote}

@@ -12,6 +12,7 @@ export type PermissionStatusValue = 'granted' | 'denied' | 'prompt' | 'unavailab
 export interface AppPermissionsSnapshot {
   internet: boolean;
   camera: PermissionStatusValue;
+  microphone: PermissionStatusValue;
   location: PermissionStatusValue;
   notifications: PermissionStatusValue;
 }
@@ -66,6 +67,8 @@ interface CapacitorPluginRegistry {
   LocalNotifications?: {
     checkPermissions?: () => Promise<{ display?: string }>;
     requestPermissions?: () => Promise<{ display?: string }>;
+    checkExactNotificationSetting?: () => Promise<{ exact_alarm?: string }>;
+    changeExactNotificationSetting?: () => Promise<{ exact_alarm?: string }>;
     createChannel?: (channel: {
       id: string;
       name: string;
@@ -185,17 +188,18 @@ function normalizePermissionState(raw: string | undefined): PermissionStatusValu
 export async function checkAllPermissionsStatus(): Promise<AppPermissionsSnapshot> {
   const internet = typeof navigator !== 'undefined' ? navigator.onLine !== false : true;
   const cap = getCapacitor();
+  const hasGUM = typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getUserMedia === 'function';
 
-  let camera: PermissionStatusValue =
-    typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getUserMedia === 'function'
-      ? 'prompt'
-      : 'unavailable';
+  let camera: PermissionStatusValue = hasGUM ? 'prompt' : 'unavailable';
+  let microphone: PermissionStatusValue = hasGUM ? 'prompt' : 'unavailable';
   let location: PermissionStatusValue =
     typeof navigator !== 'undefined' && navigator.geolocation ? 'prompt' : 'unavailable';
   let notifications: PermissionStatusValue =
-    typeof Notification !== 'undefined'
-      ? (Notification.permission === 'default' ? 'prompt' : Notification.permission)
-      : 'unavailable';
+    isCapacitorNative()
+      ? 'prompt'
+      : typeof Notification !== 'undefined'
+        ? (Notification.permission === 'default' ? 'prompt' : Notification.permission)
+        : 'unavailable';
 
   try {
     if (cap?.Plugins?.Camera?.checkPermissions) {
@@ -207,6 +211,15 @@ export async function checkAllPermissionsStatus(): Promise<AppPermissionsSnapsho
     }
   } catch {
     // Keep existing camera status
+  }
+
+  try {
+    if (typeof navigator !== 'undefined' && navigator.permissions?.query) {
+      const st = await navigator.permissions.query({ name: 'microphone' as PermissionName });
+      microphone = normalizePermissionState(st.state);
+    }
+  } catch {
+    // Keep existing microphone status
   }
 
   try {
@@ -228,10 +241,39 @@ export async function checkAllPermissionsStatus(): Promise<AppPermissionsSnapsho
       notifications = normalizePermissionState(res?.display);
     }
   } catch {
-    // Keep web Notification status
+    // Keep existing notifications status
   }
 
-  return { internet, camera, location, notifications };
+  return { internet, camera, microphone, location, notifications };
+}
+
+export async function requestMicrophonePermission(): Promise<PermissionStatusValue> {
+  if (typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getUserMedia === 'function') {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      stream.getTracks().forEach((t) => t.stop());
+      return 'granted';
+    } catch (err) {
+      const errName = err instanceof Error ? err.name : '';
+      if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
+        return 'denied';
+      }
+      if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
+        return 'unavailable';
+      }
+    }
+  }
+
+  if (typeof navigator !== 'undefined' && navigator.permissions?.query) {
+    try {
+      const st = await navigator.permissions.query({ name: 'microphone' as PermissionName });
+      return normalizePermissionState(st.state);
+    } catch {
+      // Ignore unsupported query
+    }
+  }
+
+  return 'unavailable';
 }
 
 export async function verifyRealInternetConnection(): Promise<boolean> {
@@ -956,23 +998,48 @@ export function buildScheduledNotifications(
   return specs;
 }
 
+async function ensureAndroidNotificationChannel(): Promise<void> {
+  const cap = getCapacitor();
+  const localNotifs = cap?.Plugins?.LocalNotifications;
+  if (!localNotifs?.createChannel) return;
+  try {
+    await localNotifs.createChannel({
+      id: NOTIFICATION_CHANNEL_ID,
+      name: 'Recordatorios MiCesta',
+      description: 'Avisos de compra incluso con la app cerrada',
+      importance: 5,
+      visibility: 1,
+      vibration: true,
+    });
+  } catch {
+    // Ignore channel errors on older Android
+  }
+}
+
 export async function requestNotificationsPermissionNativeOrWeb(): Promise<PermissionStatusValue> {
   const cap = getCapacitor();
-  if (cap?.Plugins?.LocalNotifications?.requestPermissions) {
+  const localNotifs = cap?.Plugins?.LocalNotifications;
+  if (localNotifs) {
     try {
-      const res = await cap.Plugins.LocalNotifications.requestPermissions();
-      const status = normalizePermissionState(res?.display);
-      if (cap.Plugins.LocalNotifications.createChannel) {
-        await cap.Plugins.LocalNotifications.createChannel({
-          id: NOTIFICATION_CHANNEL_ID,
-          name: 'Recordatorios MiCesta',
-          description: 'Avisos de productos próximos a comprar incluso con la app cerrada',
-          importance: 5,
-          visibility: 1,
-          vibration: true,
-        }).catch(() => {});
+      await ensureAndroidNotificationChannel();
+      if (localNotifs.requestPermissions) {
+        const res = await localNotifs.requestPermissions();
+        const status = normalizePermissionState(res?.display);
+        if (status === 'granted') {
+          return 'granted';
+        }
+        if (localNotifs.checkPermissions) {
+          const recheck = await localNotifs.checkPermissions();
+          const reStatus = normalizePermissionState(recheck?.display);
+          if (reStatus === 'granted') return 'granted';
+          return reStatus;
+        }
+        return status;
       }
-      return status;
+      if (localNotifs.checkPermissions) {
+        const res = await localNotifs.checkPermissions();
+        return normalizePermissionState(res?.display);
+      }
     } catch {
       // Fallback below
     }
@@ -980,6 +1047,7 @@ export async function requestNotificationsPermissionNativeOrWeb(): Promise<Permi
 
   if (typeof Notification !== 'undefined') {
     try {
+      if (Notification.permission === 'granted') return 'granted';
       const res = await Notification.requestPermission();
       return res === 'default' ? 'prompt' : res;
     } catch {
@@ -988,6 +1056,56 @@ export async function requestNotificationsPermissionNativeOrWeb(): Promise<Permi
   }
 
   return 'unavailable';
+}
+
+export async function requestExactAlarmsIfSupported(): Promise<boolean> {
+  const cap = getCapacitor();
+  const localNotifs = cap?.Plugins?.LocalNotifications;
+  if (!localNotifs?.checkExactNotificationSetting) return true;
+  try {
+    const check = await localNotifs.checkExactNotificationSetting();
+    if (check?.exact_alarm === 'granted') return true;
+    if (localNotifs.changeExactNotificationSetting) {
+      const updated = await localNotifs.changeExactNotificationSetting();
+      return updated?.exact_alarm === 'granted';
+    }
+  } catch {
+    // Ignore
+  }
+  return false;
+}
+
+async function scheduleCapacitorNotificationsSafely(
+  notifications: Array<{
+    id: number;
+    title: string;
+    body: string;
+    schedule: { at: Date; allowWhileIdle?: boolean };
+    channelId?: string;
+    extra?: Record<string, string>;
+  }>
+): Promise<boolean> {
+  const cap = getCapacitor();
+  const localNotifs = cap?.Plugins?.LocalNotifications;
+  if (!localNotifs?.schedule || notifications.length === 0) return false;
+
+  try {
+    await localNotifs.schedule({ notifications });
+    return true;
+  } catch {
+    // Fallback without allowWhileIdle in case Android 14+ restricts exact alarms
+    try {
+      await localNotifs.schedule({
+        notifications: notifications.map((n) => ({
+          ...n,
+          schedule: { at: n.schedule.at, allowWhileIdle: false },
+        })),
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
 }
 
 export async function syncBackgroundNotifications(
@@ -999,18 +1117,7 @@ export async function syncBackgroundNotifications(
   if (!localNotifs) return;
 
   try {
-    if (localNotifs.createChannel) {
-      await localNotifs
-        .createChannel({
-          id: NOTIFICATION_CHANNEL_ID,
-          name: 'Recordatorios MiCesta',
-          description: 'Avisos programados de compra aunque la aplicación esté cerrada',
-          importance: 5,
-          visibility: 1,
-          vibration: true,
-        })
-        .catch(() => {});
-    }
+    await ensureAndroidNotificationChannel();
 
     if (localNotifs.getPending && localNotifs.cancel) {
       const pending = await localNotifs.getPending().catch(() => ({ notifications: [] }));
@@ -1022,10 +1129,10 @@ export async function syncBackgroundNotifications(
     if (!enabled) return;
 
     const specs = buildScheduledNotifications(items, enabled, Date.now());
-    if (specs.length === 0 || !localNotifs.schedule) return;
+    if (specs.length === 0) return;
 
-    await localNotifs.schedule({
-      notifications: specs.map((spec) => ({
+    await scheduleCapacitorNotificationsSafely(
+      specs.map((spec) => ({
         id: spec.id,
         title: spec.title,
         body: spec.body,
@@ -1035,8 +1142,8 @@ export async function syncBackgroundNotifications(
           allowWhileIdle: true,
         },
         extra: { itemId: spec.itemId },
-      })),
-    });
+      }))
+    );
   } catch {
     // Ignore native plugin errors outside Android/iOS shell
   }
@@ -1044,7 +1151,8 @@ export async function syncBackgroundNotifications(
 
 export async function sendImmediateNotificationCrossPlatform(
   title: string,
-  body: string
+  body: string,
+  delayMs = 1500
 ): Promise<boolean> {
   const cap = getCapacitor();
   const localNotifs = cap?.Plugins?.LocalNotifications;
@@ -1054,33 +1162,20 @@ export async function sendImmediateNotificationCrossPlatform(
         const perm = await localNotifs.requestPermissions();
         if (normalizePermissionState(perm?.display) === 'denied') return false;
       }
-      if (localNotifs.createChannel) {
-        await localNotifs
-          .createChannel({
-            id: NOTIFICATION_CHANNEL_ID,
-            name: 'Recordatorios MiCesta',
-            description: 'Avisos de MiCesta aunque la aplicación esté cerrada',
-            importance: 5,
-            visibility: 1,
-            vibration: true,
-          })
-          .catch(() => {});
-      }
-      await localNotifs.schedule({
-        notifications: [
-          {
-            id: Math.floor(Math.random() * 1_000_000) + 1000,
-            title,
-            body,
-            channelId: NOTIFICATION_CHANNEL_ID,
-            schedule: {
-              at: new Date(Date.now() + 1500),
-              allowWhileIdle: true,
-            },
+      await ensureAndroidNotificationChannel();
+      const scheduled = await scheduleCapacitorNotificationsSafely([
+        {
+          id: Math.floor(Math.random() * 1_000_000) + 1000,
+          title,
+          body,
+          channelId: NOTIFICATION_CHANNEL_ID,
+          schedule: {
+            at: new Date(Date.now() + delayMs),
+            allowWhileIdle: true,
           },
-        ],
-      });
-      return true;
+        },
+      ]);
+      if (scheduled) return true;
     } catch {
       // Fall through to web Notification API
     }

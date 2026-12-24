@@ -355,5 +355,44 @@ test('suggestPackOptionsForProduct offers contextual group/pack options for eggs
   ]);
   assert.match(shareWithPack, /Huevos \(Docena \(12\)\)/);
 });
+test('resolveProductPriceForStore adapts catalog prices by store and prioritizes learned store overrides', async () => {
+  const { resolveProductPriceForStore } = await import('./shopping');
 
+  const mercadonaPrice = resolveProductPriceForStore({
+    barcode: '8480000105011',
+    name: 'Aceite de Oliva Virgen Extra 1L',
+    category: 'Despensa',
+    store: 'Mercadona',
+  });
+  assert.equal(mercadonaPrice.price, 8.95);
+  assert.equal(mercadonaPrice.source, 'catalog_store');
 
+  const lidlPrice = resolveProductPriceForStore({
+    barcode: '8480000105011',
+    name: 'Aceite de Oliva Virgen Extra 1L',
+    category: 'Despensa',
+    store: 'Lidl',
+  });
+  assert.equal(lidlPrice.price, 8.29);
+  assert.equal(lidlPrice.source, 'catalog_store');
+
+  const learnedOverride = resolveProductPriceForStore({
+    barcode: '8480000105011',
+    name: 'Aceite de Oliva Virgen Extra 1L',
+    category: 'Despensa',
+    store: 'Lidl',
+    learnedPricesByStore: { lidl: 7.5 },
+  });
+  assert.equal(learnedOverride.price, 7.5);
+  assert.equal(learnedOverride.source, 'learned_store');
+
+  const estimatedOther = resolveProductPriceForStore({
+    barcode: '9999999999999',
+    name: 'Leche fresca',
+    category: 'Lácteos y Bebidas',
+    store: 'Aldi',
+    basePrice: 2.0,
+  });
+  assert.equal(estimatedOther.source, 'estimated_store');
+  assert.equal(estimatedOther.price, 1.84);
+});

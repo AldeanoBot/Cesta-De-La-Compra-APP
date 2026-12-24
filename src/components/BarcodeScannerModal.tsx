@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
   CheckCircle2,
@@ -6,8 +6,11 @@ import {
   Globe,
   Keyboard,
   Loader2,
+  Pencil,
   QrCode,
   RefreshCw,
+  RotateCcw,
+  Store,
   Upload,
   X,
 } from 'lucide-react';
@@ -21,8 +24,10 @@ import {
 import {
   BARCODE_CATALOG,
   DEFAULT_PACK_OPTIONS,
+  DEFAULT_STORES,
   formatEuro,
   lookupBarcodeCatalog,
+  resolveProductPriceForStore,
   resolveRealisticProductPhotoUrl,
   suggestPackOptionsForProduct,
   type BarcodeCatalogEntry,
@@ -37,11 +42,13 @@ export interface ScannedProductResult {
   category: string;
   notes: string;
   imageUrl?: string;
+  pricesByStore?: Record<string, number>;
 }
 
 interface BarcodeScannerModalProps {
   isOpen: boolean;
   defaultStore?: string;
+  userStores?: string[];
   onClose: () => void;
   onApplyProduct: (product: ScannedProductResult) => void;
   learnedBarcodes: Record<string, ScannedProductResult>;
@@ -109,9 +116,15 @@ function extractCodeFromScan(rawInput: string): { ean: string | null; qrName: st
   };
 }
 
+function formatPriceInput(price: number): string {
+  if (!Number.isFinite(price) || price <= 0) return '';
+  return price.toFixed(2);
+}
+
 export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   isOpen,
   defaultStore,
+  userStores = [],
   onClose,
   onApplyProduct,
   learnedBarcodes,
@@ -130,17 +143,74 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   const [editedName, setEditedName] = useState('');
   const [editedPrice, setEditedPrice] = useState('');
   const [editedPackUnit, setEditedPackUnit] = useState('Unidad');
+  const [activeStore, setActiveStore] = useState(defaultStore || '');
+  const [priceSource, setPriceSource] = useState<'learned_store' | 'catalog_store' | 'estimated_store'>('catalog_store');
+  const [baseLookupPrice, setBaseLookupPrice] = useState<number>(0);
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [torchSupported, setTorchSupported] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
   const [cameraAttempt, setCameraAttempt] = useState(0);
 
-  const applyResultToEditor = useCallback((result: ScannedProductResult) => {
-    setLookupResult(result);
-    setEditedName(result.name || '');
-    setEditedPrice(result.price > 0 ? String(result.price) : '');
-    setEditedPackUnit(result.packUnit || 'Unidad');
-  }, []);
+  const storeChoices = useMemo(() => {
+    const merged: string[] = [];
+    const seen = new Set<string>();
+    for (const candidate of [defaultStore, activeStore, ...userStores, ...DEFAULT_STORES]) {
+      const clean = (candidate || '').trim();
+      if (!clean) continue;
+      const key = clean.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        merged.push(clean);
+      }
+    }
+    return merged;
+  }, [defaultStore, activeStore, userStores]);
+
+  const applyResultToEditor = useCallback(
+    (result: ScannedProductResult, initialBasePrice?: number) => {
+      const targetStore = (defaultStore || result.store || userStores[0] || 'Mercadona').trim();
+      const baseForCalc =
+        typeof initialBasePrice === 'number' && initialBasePrice > 0
+          ? initialBasePrice
+          : result.price;
+      const resolvedPricing = resolveProductPriceForStore({
+        barcode: result.barcode,
+        name: result.name,
+        category: result.category,
+        store: targetStore,
+        basePrice: baseForCalc > 0 ? baseForCalc : undefined,
+        learnedPricesByStore: result.pricesByStore,
+      });
+
+      setLookupResult({
+        ...result,
+        store: targetStore,
+        price: resolvedPricing.price,
+      });
+      setActiveStore(targetStore);
+      setBaseLookupPrice(baseForCalc > 0 ? baseForCalc : resolvedPricing.price);
+      setPriceSource(resolvedPricing.source);
+      setEditedName(result.name || '');
+      setEditedPrice(formatPriceInput(resolvedPricing.price));
+      setEditedPackUnit(result.packUnit || 'Unidad');
+    },
+    [defaultStore, userStores]
+  );
+
+  const handleStoreChange = (nextStore: string) => {
+    setActiveStore(nextStore);
+    if (!lookupResult) return;
+    const resolvedPricing = resolveProductPriceForStore({
+      barcode: lookupResult.barcode,
+      name: editedName || lookupResult.name,
+      category: lookupResult.category,
+      store: nextStore,
+      basePrice: baseLookupPrice > 0 ? baseLookupPrice : undefined,
+      learnedPricesByStore: lookupResult.pricesByStore,
+    });
+    setPriceSource(resolvedPricing.source);
+    setEditedPrice(formatPriceInput(resolvedPricing.price));
+  };
 
   const stopCamera = useCallback(() => {
     if (timerRef.current !== null) {
@@ -172,15 +242,29 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
       setManualCode(ean || rawKey);
       setIsLookingUp(true);
       setLookupMessage('');
+      stopCamera();
 
       // 1. Check user's learned codes (both EAN & QR strings)
       if (learnedBarcodes[rawKey] || (ean && learnedBarcodes[ean])) {
         const learned = learnedBarcodes[rawKey] || learnedBarcodes[ean!];
-        applyResultToEditor({
-          ...learned,
-          store: defaultStore || learned.store,
-        });
-        setLookupMessage('Producto encontrado en tu historial. Ajusta el precio si ha cambiado.');
+        const mergedPrices: Record<string, number> = {
+          ...(learned.pricesByStore || {}),
+        };
+        if (learned.store && learned.price > 0) {
+          const storeKey = learned.store.trim().toLowerCase();
+          if (mergedPrices[storeKey] === undefined) {
+            mergedPrices[storeKey] = learned.price;
+          }
+        }
+        applyResultToEditor(
+          {
+            ...learned,
+            pricesByStore: mergedPrices,
+            store: defaultStore || learned.store,
+          },
+          learned.price
+        );
+        setLookupMessage('Producto reconocido de tu historial.');
         setIsLookingUp(false);
         return;
       }
@@ -197,26 +281,29 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
           notes: rawKey !== qrName ? `QR escaneado: ${rawKey.slice(0, 60)}` : 'Leído mediante QR',
           imageUrl: guessedPhoto,
         });
-        setLookupMessage('QR leído. Pon el precio y añádelo a tu lista.');
+        setLookupMessage('Producto leído mediante QR.');
         setIsLookingUp(false);
         return;
       }
 
       const clean = ean!;
 
-      // 3. Check built-in catalog
+      // 3. Check built-in catalog with per-store pricing
       const localHit: BarcodeCatalogEntry | null = lookupBarcodeCatalog(clean);
       if (localHit) {
-        applyResultToEditor({
-          barcode: localHit.barcode,
-          name: localHit.name,
-          price: localHit.price,
-          store: defaultStore || localHit.store,
-          category: localHit.category,
-          notes: localHit.notes,
-          imageUrl: localHit.imageUrl,
-        });
-        setLookupMessage('Producto reconocido al instante. Puedes corregir el precio abajo.');
+        applyResultToEditor(
+          {
+            barcode: localHit.barcode,
+            name: localHit.name,
+            price: localHit.price,
+            store: defaultStore || localHit.store,
+            category: localHit.category,
+            notes: localHit.notes,
+            imageUrl: localHit.imageUrl,
+          },
+          localHit.price
+        );
+        setLookupMessage('Producto encontrado con precio adaptado a la tienda.');
         setIsLookingUp(false);
         return;
       }
@@ -234,7 +321,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
             notes: data.notes || 'Encontrado en internet',
             imageUrl: data.imageUrl,
           });
-          setLookupMessage('Producto encontrado en internet. Revisa o pon el precio abajo.');
+          setLookupMessage('Producto encontrado en internet.');
         } else {
           applyResultToEditor({
             barcode: clean,
@@ -245,7 +332,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
             notes: `Código: ${clean}`,
           });
           setLookupMessage(
-            data.message || 'Código leído. Escribe el nombre y precio para guardarlo.'
+            data.message || 'Código leído. Escribe el nombre y comprueba el precio.'
           );
         }
       } catch {
@@ -257,12 +344,12 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
           category: 'Despensa',
           notes: `Código: ${clean}`,
         });
-        setLookupMessage('Código leído. Escribe el nombre y precio para guardarlo.');
+        setLookupMessage('Código leído. Escribe el nombre y comprueba el precio.');
       } finally {
         setIsLookingUp(false);
       }
     },
-    [applyResultToEditor, defaultStore, learnedBarcodes]
+    [applyResultToEditor, defaultStore, learnedBarcodes, stopCamera]
   );
 
   useEffect(() => {
@@ -280,6 +367,8 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
     setEditedName('');
     setEditedPrice('');
     setEditedPackUnit('Unidad');
+    setActiveStore(defaultStore || '');
+    setBaseLookupPrice(0);
 
     const startScanner = async () => {
       try {
@@ -372,7 +461,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
       cancelled = true;
       stopCamera();
     };
-  }, [isOpen, facingMode, cameraAttempt, resolveBarcode, stopCamera]);
+  }, [isOpen, defaultStore, facingMode, cameraAttempt, resolveBarcode, stopCamera]);
 
   const handleToggleTorch = async () => {
     const track = streamRef.current?.getVideoTracks()?.[0];
@@ -450,6 +539,17 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
     }
   };
 
+  const handleScanAnother = () => {
+    setLookupResult(null);
+    setLookupMessage('');
+    setManualCode('');
+    setEditedName('');
+    setEditedPrice('');
+    setEditedPackUnit('Unidad');
+    setCameraState('starting');
+    setCameraAttempt((n) => n + 1);
+  };
+
   if (!isOpen) return null;
 
   const sampleCodes = Object.values(BARCODE_CATALOG).slice(0, 4);
@@ -468,17 +568,33 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
         ? Math.round(parsedPrice * 100) / 100
         : 0;
     const finalName = editedName.trim() || lookupResult.name;
+    const finalStore = activeStore.trim() || defaultStore || lookupResult.store || 'Mercadona';
+    const nextPricesByStore = { ...(lookupResult.pricesByStore || {}) };
+    if (safePrice > 0 && finalStore) {
+      nextPricesByStore[finalStore.toLowerCase()] = safePrice;
+    }
+
     onApplyProduct({
       ...lookupResult,
       name: finalName,
       price: safePrice,
+      store: finalStore,
       packUnit: editedPackUnit && editedPackUnit !== 'Unidad' ? editedPackUnit : undefined,
+      pricesByStore: nextPricesByStore,
       imageUrl:
         lookupResult.imageUrl ||
         resolveRealisticProductPhotoUrl(finalName || 'Producto', lookupResult.category),
     });
     onClose();
   };
+
+  const resolvedDisplayStore = activeStore || defaultStore || lookupResult?.store || 'Mercadona';
+  const priceSourceDescription =
+    priceSource === 'learned_store'
+      ? `Precio que guardaste en ${resolvedDisplayStore}`
+      : priceSource === 'catalog_store'
+        ? `Precio habitual en ${resolvedDisplayStore}`
+        : `Precio estimado para ${resolvedDisplayStore}`;
 
   return (
     <div
@@ -498,12 +614,16 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                 id="scanner-modal-title"
                 className="text-base font-bold text-slate-900 dark:text-white font-display truncate"
               >
-                Añadir mediante escaneo
+                {lookupResult && !isLookingUp
+                  ? 'Producto escaneado'
+                  : 'Añadir mediante escaneo'}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                {defaultStore
-                  ? `Escanea QR o código para ${defaultStore}; pon o corrige el precio`
-                  : 'Apunta al QR o código de barras para ver su foto e info'}
+                {lookupResult && !isLookingUp
+                  ? `Precio ajustado para ${resolvedDisplayStore} — cámbialo si está mal`
+                  : defaultStore
+                    ? `Escanea QR o código para ${defaultStore}; pondremos su precio`
+                    : 'Apunta al QR o código de barras para ver el producto'}
               </p>
             </div>
           </div>
@@ -518,148 +638,148 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
         </div>
 
         <div className="p-5 space-y-5">
-          {/* Camera viewport with live torch & camera switch */}
-          <div
-            className={`relative overflow-hidden rounded-2xl bg-slate-950 flex items-center justify-center border border-slate-800 transition-all ${
-              lookupResult ? 'h-24' : 'aspect-[16/10]'
-            }`}
-          >
-            <video
-              ref={videoRef}
-              playsInline
-              muted
-              className={`w-full h-full object-cover ${cameraState === 'active' ? 'opacity-100' : 'opacity-20'}`}
-            />
+          {/* Show camera, photo buttons & manual search ONLY when no scanned product is being shown */}
+          {!lookupResult && (
+            <>
+              <div className="relative overflow-hidden rounded-2xl bg-slate-950 flex items-center justify-center border border-slate-800 aspect-[16/10]">
+                <video
+                  ref={videoRef}
+                  playsInline
+                  muted
+                  className={`w-full h-full object-cover ${cameraState === 'active' ? 'opacity-100' : 'opacity-20'}`}
+                />
 
-            {cameraState === 'active' && (
-              <>
-                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                  <div className="w-3/4 h-28 rounded-xl border-2 border-emerald-400/90 relative overflow-hidden shadow-[0_0_0_9999px_rgba(10,12,18,0.45)]">
-                    <div className="h-0.5 w-full bg-emerald-400 animate-scanline" />
+                {cameraState === 'active' && (
+                  <>
+                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                      <div className="w-3/4 h-28 rounded-xl border-2 border-emerald-400/90 relative overflow-hidden shadow-[0_0_0_9999px_rgba(10,12,18,0.45)]">
+                        <div className="h-0.5 w-full bg-emerald-400 animate-scanline" />
+                      </div>
+                    </div>
+
+                    <div className="absolute top-3 right-3 flex items-center gap-2">
+                      {torchSupported && (
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleTorch()}
+                          aria-label={torchOn ? 'Apagar linterna' : 'Encender linterna'}
+                          className={`min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center backdrop-blur-md transition-colors ${
+                            torchOn
+                              ? 'bg-amber-400 text-slate-950'
+                              : 'bg-slate-900/70 text-white hover:bg-slate-900'
+                          }`}
+                        >
+                          <Flashlight className="w-4 h-4" />
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => setFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'))}
+                        aria-label="Cambiar cámara"
+                        className="min-h-[38px] min-w-[38px] rounded-xl bg-slate-900/70 text-white hover:bg-slate-900 flex items-center justify-center backdrop-blur-md transition-colors"
+                      >
+                        <RefreshCw className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </>
+                )}
+
+                {cameraState === 'starting' && (
+                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-white">
+                    <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
+                    <span className="text-sm font-medium">Activando cámara para QR y códigos...</span>
                   </div>
-                </div>
+                )}
 
-                <div className="absolute top-3 right-3 flex items-center gap-2">
-                  {torchSupported && (
+                {cameraState === 'unavailable' && (
+                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 p-5 text-center text-slate-200">
+                    <Camera className="w-8 h-8 text-emerald-400" />
+                    <p className="text-xs leading-relaxed max-w-xs">{cameraError}</p>
                     <button
                       type="button"
-                      onClick={() => void handleToggleTorch()}
-                      aria-label={torchOn ? 'Apagar linterna' : 'Encender linterna'}
-                      className={`min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center backdrop-blur-md transition-colors ${
-                        torchOn
-                          ? 'bg-amber-400 text-slate-950'
-                          : 'bg-slate-900/70 text-white hover:bg-slate-900'
-                      }`}
+                      data-testid="retry-camera-btn"
+                      onClick={() => {
+                        setCameraState('starting');
+                        setCameraAttempt((n) => n + 1);
+                      }}
+                      className="min-h-[36px] px-3.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white text-xs font-semibold flex items-center gap-1.5"
                     >
-                      <Flashlight className="w-4 h-4" />
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>Reintentar cámara</span>
                     </button>
-                  )}
+                  </div>
+                )}
+              </div>
 
+              {/* Native camera capture + Gallery photo upload */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {canUseNativeCameraCapture() ? (
                   <button
                     type="button"
-                    onClick={() => setFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'))}
-                    aria-label="Cambiar cámara"
-                    className="min-h-[38px] min-w-[38px] rounded-xl bg-slate-900/70 text-white hover:bg-slate-900 flex items-center justify-center backdrop-blur-md transition-colors"
+                    data-testid="scanner-take-photo-btn"
+                    onClick={() => void handleNativeCameraScan()}
+                    className="min-h-[44px] flex items-center justify-center gap-2 rounded-xl bg-emerald-900 hover:bg-emerald-950 text-white px-4 py-2.5 text-sm font-semibold transition-colors"
                   >
-                    <RefreshCw className="w-4 h-4" />
+                    <Camera className="w-4 h-4" />
+                    <span>Hacer foto ahora</span>
                   </button>
-                </div>
-              </>
-            )}
+                ) : (
+                  <label className="min-h-[44px] flex items-center justify-center gap-2 rounded-xl bg-emerald-900 hover:bg-emerald-950 text-white px-4 py-2.5 text-sm font-semibold cursor-pointer transition-colors">
+                    <Camera className="w-4 h-4" />
+                    <span>Hacer foto ahora</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      onChange={handlePhotoScan}
+                      className="sr-only"
+                    />
+                  </label>
+                )}
 
-            {cameraState === 'starting' && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-white">
-                <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
-                <span className="text-sm font-medium">Activando cámara para QR y códigos...</span>
+                <label className="min-h-[44px] flex items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-4 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 cursor-pointer transition-colors">
+                  <Upload className="w-4 h-4 text-emerald-900 dark:text-emerald-400" />
+                  <span>Subir foto de galería</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handlePhotoScan}
+                    className="sr-only"
+                  />
+                </label>
               </div>
-            )}
 
-            {cameraState === 'unavailable' && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 p-5 text-center text-slate-200">
-                <Camera className="w-8 h-8 text-emerald-400" />
-                <p className="text-xs leading-relaxed max-w-xs">{cameraError}</p>
-                <button
-                  type="button"
-                  data-testid="retry-camera-btn"
-                  onClick={() => {
-                    setCameraState('starting');
-                    setCameraAttempt((n) => n + 1);
-                  }}
-                  className="min-h-[36px] px-3.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white text-xs font-semibold flex items-center gap-1.5"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>Reintentar cámara</span>
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* Native camera capture + Gallery photo upload */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {canUseNativeCameraCapture() ? (
-              <button
-                type="button"
-                data-testid="scanner-take-photo-btn"
-                onClick={() => void handleNativeCameraScan()}
-                className="min-h-[44px] flex items-center justify-center gap-2 rounded-xl bg-emerald-900 hover:bg-emerald-950 text-white px-4 py-2.5 text-sm font-semibold transition-colors"
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void resolveBarcode(manualCode);
+                }}
+                className="flex items-center gap-2"
               >
-                <Camera className="w-4 h-4" />
-                <span>Hacer foto ahora</span>
-              </button>
-            ) : (
-              <label className="min-h-[44px] flex items-center justify-center gap-2 rounded-xl bg-emerald-900 hover:bg-emerald-950 text-white px-4 py-2.5 text-sm font-semibold cursor-pointer transition-colors">
-                <Camera className="w-4 h-4" />
-                <span>Hacer foto ahora</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  onChange={handlePhotoScan}
-                  className="sr-only"
-                />
-              </label>
-            )}
-
-            <label className="min-h-[44px] flex items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-4 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 cursor-pointer transition-colors">
-              <Upload className="w-4 h-4 text-emerald-900 dark:text-emerald-400" />
-              <span>Subir foto de galería</span>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handlePhotoScan}
-                className="sr-only"
-              />
-            </label>
-          </div>
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void resolveBarcode(manualCode);
-            }}
-            className="flex items-center gap-2"
-          >
-            <div className="relative flex-1">
-              <Keyboard className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={manualCode}
-                onChange={(e) => setManualCode(e.target.value)}
-                placeholder="Código o texto QR..."
-                aria-label="Código QR o de barras manual"
-                data-testid="scanner-manual-input"
-                className="w-full min-h-[44px] pl-9 pr-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-900"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={!manualCode.trim() || isLookingUp}
-              data-testid="scanner-lookup-btn"
-              className="min-h-[44px] px-4 rounded-xl bg-emerald-900 text-white text-sm font-semibold hover:bg-emerald-950 disabled:opacity-40 whitespace-nowrap shrink-0"
-            >
-              Buscar
-            </button>
-          </form>
+                <div className="relative flex-1">
+                  <Keyboard className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={manualCode}
+                    onChange={(e) => setManualCode(e.target.value)}
+                    placeholder="Código o texto QR..."
+                    aria-label="Código QR o de barras manual"
+                    data-testid="scanner-manual-input"
+                    className="w-full min-h-[44px] pl-9 pr-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-900"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={!manualCode.trim() || isLookingUp}
+                  data-testid="scanner-lookup-btn"
+                  className="min-h-[44px] px-4 rounded-xl bg-emerald-900 text-white text-sm font-semibold hover:bg-emerald-950 disabled:opacity-40 whitespace-nowrap shrink-0"
+                >
+                  Buscar
+                </button>
+              </form>
+            </>
+          )}
 
           {isLookingUp && (
             <div className="flex items-center gap-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 p-3.5 text-sm text-emerald-950 dark:text-emerald-200">
@@ -668,142 +788,206 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
             </div>
           )}
 
+          {/* SINGLE-PRODUCT VIEW: Shows ONLY the scanned product card with photo, store & editable price */}
           {lookupResult && !isLookingUp && (
             <div
               data-testid="scanner-result-card"
-              className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 p-4 space-y-3.5"
+              className="space-y-4"
             >
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-2 text-emerald-900 dark:text-emerald-400 text-xs font-semibold">
-                  <Globe className="w-4 h-4 shrink-0" />
+              {/* Prominent product photo banner */}
+              <div className="relative w-full h-48 rounded-2xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 overflow-hidden flex items-center justify-center">
+                <span className="text-6xl leading-none select-none" aria-hidden="true">
+                  {resolveProductEmoji(editedName || lookupResult.name || 'producto', lookupResult.category)}
+                </span>
+                {lookupResult.imageUrl && (
+                  <img
+                    src={lookupResult.imageUrl}
+                    alt={editedName || lookupResult.name || 'Producto escaneado'}
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none';
+                    }}
+                    className="absolute inset-0 w-full h-full object-cover"
+                  />
+                )}
+                <div className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-lg bg-slate-950/75 backdrop-blur-sm px-2.5 py-1 text-[11px] font-semibold text-white">
+                  <Globe className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                   <span>{lookupMessage}</span>
                 </div>
-                <span className="text-[11px] text-slate-500 tabular-nums shrink-0 max-w-[120px] truncate">
+                <span className="absolute bottom-3 right-3 rounded-lg bg-white/90 dark:bg-slate-950/85 px-2.5 py-1 text-[11px] font-bold text-slate-800 dark:text-slate-200 tabular-nums shadow-xs max-w-[160px] truncate">
                   {lookupResult.barcode}
                 </span>
               </div>
 
-              <div className="flex items-start gap-3.5">
-                <div className="relative w-20 h-20 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 overflow-hidden flex items-center justify-center shrink-0">
-                  <span className="text-3xl leading-none" aria-hidden="true">
-                    {resolveProductEmoji(editedName || lookupResult.name || 'producto', lookupResult.category)}
-                  </span>
-                  {lookupResult.imageUrl && (
-                    <img
-                      src={lookupResult.imageUrl}
-                      alt={editedName || lookupResult.name || 'Producto escaneado'}
-                      referrerPolicy="no-referrer"
-                      onError={(e) => {
-                        e.currentTarget.style.display = 'none';
-                      }}
-                      className="absolute inset-0 w-full h-full object-cover"
-                    />
-                  )}
-                </div>
-
-                <div className="flex-1 min-w-0 space-y-1.5">
-                  <input
-                    type="text"
-                    value={editedName}
-                    onChange={(e) => setEditedName(e.target.value)}
-                    placeholder="Nombre del producto..."
-                    aria-label="Nombre del producto escaneado"
-                    data-testid="scanned-name-input"
-                    className="w-full min-h-[36px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-900"
-                  />
-                  <p className="text-xs text-slate-600 dark:text-slate-400">
+              {/* Product Name + Category */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="scanned-name-input"
+                  className="block text-xs font-semibold text-slate-600 dark:text-slate-300"
+                >
+                  Nombre del producto
+                </label>
+                <input
+                  id="scanned-name-input"
+                  type="text"
+                  value={editedName}
+                  onChange={(e) => setEditedName(e.target.value)}
+                  placeholder="Nombre del producto..."
+                  aria-label="Nombre del producto escaneado"
+                  data-testid="scanned-name-input"
+                  className="w-full min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-900"
+                />
+                {(lookupResult.category || lookupResult.notes) && (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
                     {[lookupResult.category, lookupResult.notes].filter(Boolean).join(' · ')}
                   </p>
-                </div>
+                )}
               </div>
 
-              {/* Editable Price & Pack/Group right inside the scan card */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                <div>
+              {/* Lugar de compra (Tienda) + Editable Store Price */}
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-4 space-y-3">
+                <div className="space-y-1.5">
                   <label
-                    htmlFor="scanned-price-input"
-                    className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1"
+                    htmlFor="scanned-store-select"
+                    className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200"
                   >
-                    Tu precio (€) — ponlo o corrígelo
-                  </label>
-                  <div className="relative">
-                    <input
-                      id="scanned-price-input"
-                      data-testid="scanned-price-input"
-                      type="text"
-                      inputMode="decimal"
-                      value={editedPrice}
-                      onChange={(e) => setEditedPrice(e.target.value)}
-                      placeholder="0,00"
-                      className="w-full min-h-[40px] pl-3 pr-8 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-bold tabular-nums text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-900"
-                    />
-                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
-                      €
-                    </span>
-                  </div>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="scanned-pack-select"
-                    className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1"
-                  >
-                    Formato / Grupo
+                    <Store className="w-3.5 h-3.5 text-emerald-900 dark:text-emerald-400" />
+                    <span>Lugar de compra (cambia el precio según la tienda)</span>
                   </label>
                   <select
-                    id="scanned-pack-select"
-                    data-testid="scanned-pack-select"
-                    value={editedPackUnit}
-                    onChange={(e) => setEditedPackUnit(e.target.value)}
-                    className="w-full min-h-[40px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-900"
+                    id="scanned-store-select"
+                    data-testid="scanned-store-select"
+                    value={resolvedDisplayStore}
+                    onChange={(e) => handleStoreChange(e.target.value)}
+                    className="w-full min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-900"
                   >
-                    {packOptions.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
+                    {storeChoices.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
                       </option>
                     ))}
                   </select>
                 </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <div>
+                    <label
+                      htmlFor="scanned-price-input"
+                      className="flex items-center gap-1 text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1"
+                    >
+                      <Pencil className="w-3 h-3 text-emerald-800 dark:text-emerald-400" />
+                      <span>Precio en {resolvedDisplayStore} (€)</span>
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="scanned-price-input"
+                        data-testid="scanned-price-input"
+                        type="text"
+                        inputMode="decimal"
+                        value={editedPrice}
+                        onChange={(e) => setEditedPrice(e.target.value)}
+                        placeholder="0,00"
+                        className="w-full min-h-[44px] pl-3.5 pr-8 rounded-xl border-2 border-emerald-900/35 dark:border-emerald-500/40 bg-white dark:bg-slate-900 text-base font-extrabold tabular-nums text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-900"
+                      />
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-500">
+                        €
+                      </span>
+                    </div>
+                    <p
+                      data-testid="scanned-price-source"
+                      className="text-[11px] text-emerald-900 dark:text-emerald-400 font-medium mt-1"
+                    >
+                      {priceSourceDescription} · ¿Está mal? Cámbialo arriba
+                    </p>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="scanned-pack-select"
+                      className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                    >
+                      Formato / Grupo
+                    </label>
+                    <select
+                      id="scanned-pack-select"
+                      data-testid="scanned-pack-select"
+                      value={editedPackUnit}
+                      onChange={(e) => setEditedPackUnit(e.target.value)}
+                      className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-900"
+                    >
+                      {packOptions.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
               </div>
 
-              <button
-                type="button"
-                data-testid="apply-scanned-product-btn"
-                onClick={handleConfirmAdd}
-                className="w-full min-h-[48px] rounded-xl bg-emerald-900 hover:bg-emerald-950 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-sm transition-colors"
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                <span>
-                  {defaultStore
-                    ? `Añadir a ${defaultStore}`
-                    : 'Usar datos del producto'}
-                </span>
-              </button>
+              <div className="flex flex-col-reverse sm:flex-row gap-2.5 pt-1">
+                <button
+                  type="button"
+                  data-testid="scan-another-btn"
+                  onClick={handleScanAnother}
+                  className="sm:w-44 min-h-[48px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>Escanear otro</span>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="apply-scanned-product-btn"
+                  onClick={handleConfirmAdd}
+                  className="flex-1 min-h-[48px] rounded-xl bg-emerald-900 hover:bg-emerald-950 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-sm transition-colors"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>
+                    {resolvedDisplayStore
+                      ? `Añadir a ${resolvedDisplayStore}`
+                      : 'Añadir producto'}
+                  </span>
+                </button>
+              </div>
             </div>
           )}
 
-          {/* Quick sample codes (collapsed below result when a product is resolved) */}
-          {!lookupResult && (
+          {/* Quick sample codes shown ONLY before scanning a product */}
+          {!lookupResult && !isLookingUp && (
             <div>
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
                 Prueba rápida con productos reales:
               </p>
               <div className="grid grid-cols-2 gap-2">
-                {sampleCodes.map((entry) => (
-                  <button
-                    key={entry.barcode}
-                    type="button"
-                    onClick={() => void resolveBarcode(entry.barcode)}
-                    className="min-h-[44px] text-left px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-emerald-900 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
-                  >
-                    <div className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
-                      {resolveProductEmoji(entry.name, entry.category)} {entry.name}
-                    </div>
-                    <div className="text-[11px] text-slate-500 tabular-nums mt-0.5">
-                      {entry.barcode} · {formatEuro(entry.price)}
-                    </div>
-                  </button>
-                ))}
+                {sampleCodes.map((entry) => {
+                  const previewPrice = defaultStore
+                    ? resolveProductPriceForStore({
+                        barcode: entry.barcode,
+                        name: entry.name,
+                        category: entry.category,
+                        store: defaultStore,
+                        basePrice: entry.price,
+                        learnedPricesByStore: entry.storePrices,
+                      }).price
+                    : entry.price;
+
+                  return (
+                    <button
+                      key={entry.barcode}
+                      type="button"
+                      onClick={() => void resolveBarcode(entry.barcode)}
+                      className="min-h-[44px] text-left px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-emerald-900 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                    >
+                      <div className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
+                        {resolveProductEmoji(entry.name, entry.category)} {entry.name}
+                      </div>
+                      <div className="text-[11px] text-slate-500 tabular-nums mt-0.5">
+                        {entry.barcode} · {formatEuro(previewPrice)}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}

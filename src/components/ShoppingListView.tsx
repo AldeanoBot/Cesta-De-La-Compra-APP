@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Building2,
@@ -25,7 +25,11 @@ import { type ProductSortOrder } from '../utils/appearance';
 import { resolveProductEmoji, stripLeadingEmoji } from '../utils/emojis';
 import { compressUploadedImage } from '../utils/imageUtils';
 import { formatTemplate, getMessages, type Messages } from '../utils/i18n';
-import { canUseNativeCameraCapture, captureNativePhotoDataUrl } from '../utils/nativeBridge';
+import {
+  canUseNativeCameraCapture,
+  captureNativePhotoDataUrl,
+  requestMicrophonePermission,
+} from '../utils/nativeBridge';
 import {
   formatEuro,
   formatStoreShareText,
@@ -144,15 +148,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [uploadingItemId, setUploadingItemId] = useState<string | null>(null);
   const [isDictating, setIsDictating] = useState(false);
-
-  const supportsDictation = useMemo(() => {
-    if (typeof window === 'undefined') return false;
-    const win = window as unknown as {
-      SpeechRecognition?: unknown;
-      webkitSpeechRecognition?: unknown;
-    };
-    return Boolean(win.SpeechRecognition || win.webkitSpeechRecognition);
-  }, []);
+  const draftInputRef = useRef<HTMLInputElement | null>(null);
 
   const directoryStores = useMemo(() => {
     const merged: string[] = [];
@@ -279,46 +275,82 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
     onNotify?.(formatTemplate(messages.list.shareCopied, { store: activeGroup.store }));
   };
 
-  const handleVoiceDictate = () => {
+  const handleVoiceDictate = async () => {
     if (typeof window === 'undefined' || isDictating) return;
+
+    const micPerm = await requestMicrophonePermission();
+    if (micPerm === 'denied') {
+      onNotify?.('Permiso de micrófono denegado. Actívalo en los ajustes de MiCesta.');
+      return;
+    }
+    if (micPerm === 'unavailable') {
+      onNotify?.('No se detectó un micrófono disponible en este dispositivo.');
+      return;
+    }
+
     const win = window as unknown as {
       SpeechRecognition?: new () => {
         lang: string;
         interimResults: boolean;
+        maxAlternatives?: number;
         onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript?: string }>> }) => void) | null;
-        onerror: (() => void) | null;
+        onerror: ((e?: { error?: string }) => void) | null;
         onend: (() => void) | null;
         start: () => void;
       };
       webkitSpeechRecognition?: new () => {
         lang: string;
         interimResults: boolean;
+        maxAlternatives?: number;
         onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript?: string }>> }) => void) | null;
-        onerror: (() => void) | null;
+        onerror: ((e?: { error?: string }) => void) | null;
         onend: (() => void) | null;
         start: () => void;
       };
     };
     const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
-    if (!SpeechRec) return;
+    if (!SpeechRec) {
+      draftInputRef.current?.focus();
+      onNotify?.(
+        'Micrófono listo. En este WebView/navegador toca el cuadro y usa el micrófono de tu teclado para dictar.'
+      );
+      return;
+    }
 
     try {
       const rec = new SpeechRec();
       rec.lang = typeof document !== 'undefined' ? document.documentElement.lang || 'es-ES' : 'es-ES';
       rec.interimResults = false;
+      rec.maxAlternatives = 1;
       setIsDictating(true);
+      onNotify?.('Escuchando... di el producto que quieres añadir.');
       rec.onresult = (event) => {
         const transcript = event.results?.[0]?.[0]?.transcript?.trim();
         if (transcript) {
           setDraftName((prev) => (prev ? `${prev}, ${transcript}` : transcript));
+          onNotify?.(`Dictado añadido: "${transcript}"`);
         }
         setIsDictating(false);
       };
-      rec.onerror = () => setIsDictating(false);
+      rec.onerror = (err) => {
+        setIsDictating(false);
+        if (err?.error === 'not-allowed' || err?.error === 'service-not-allowed') {
+          onNotify?.('El permiso de micrófono está bloqueado en este dispositivo.');
+        } else if (err?.error === 'no-speech') {
+          onNotify?.('No se detectó voz. Acércate al micrófono e inténtalo de nuevo.');
+        } else if (err?.error === 'network') {
+          onNotify?.('El reconocimiento de voz necesita conexión a internet activa.');
+        } else {
+          draftInputRef.current?.focus();
+          onNotify?.('Dictado directo no disponible aquí; usa el micrófono de tu teclado.');
+        }
+      };
       rec.onend = () => setIsDictating(false);
       rec.start();
     } catch {
       setIsDictating(false);
+      draftInputRef.current?.focus();
+      onNotify?.('Toca el cuadro de texto y usa el micrófono de tu teclado para dictar.');
     }
   };
 
@@ -648,6 +680,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
                     {draftPreviewEmoji}
                   </span>
                   <input
+                    ref={draftInputRef}
                     type="text"
                     value={draftName}
                     onChange={(e) => setDraftName(e.target.value)}
@@ -671,22 +704,20 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
                   className="w-14 sm:w-20 min-h-[44px] px-2.5 sm:px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm tabular-nums text-center sm:text-left text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-900 shrink-0"
                 />
 
-                {supportsDictation && (
-                  <button
-                    type="button"
-                    data-testid="dictate-btn"
-                    aria-label={messages.list.dictateBtn}
-                    title={messages.list.dictateBtn}
-                    onClick={handleVoiceDictate}
-                    className={`min-h-[44px] min-w-[42px] sm:min-w-[44px] rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-center transition-colors shrink-0 ${
-                      isDictating
-                        ? 'bg-amber-600 text-white border-amber-600'
-                        : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50'
-                    }`}
-                  >
-                    <Mic className="w-4 h-4" />
-                  </button>
-                )}
+                <button
+                  type="button"
+                  data-testid="dictate-btn"
+                  aria-label={messages.list.dictateBtn}
+                  title={messages.list.dictateBtn}
+                  onClick={() => void handleVoiceDictate()}
+                  className={`min-h-[44px] min-w-[42px] sm:min-w-[44px] rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-center transition-colors shrink-0 ${
+                    isDictating
+                      ? 'bg-amber-600 text-white border-amber-600 animate-pulse'
+                      : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  <Mic className="w-4 h-4" />
+                </button>
 
                 <button
                   type="submit"

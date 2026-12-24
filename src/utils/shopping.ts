@@ -84,6 +84,7 @@ export interface BarcodeCatalogEntry {
   category: string;
   notes: string;
   imageUrl?: string;
+  storePrices?: Record<string, number>;
 }
 
 export interface AiIllustrationSpec {
@@ -131,6 +132,18 @@ export const BARCODE_CATALOG: Record<string, BarcodeCatalogEntry> = {
     category: 'Despensa',
     notes: 'Botella cristal 1L · Cosecha nacional',
     imageUrl: '/src/assets/images/product_olive_oil_1797957211210.jpg',
+    storePrices: {
+      mercadona: 8.95,
+      lidl: 8.29,
+      aldi: 8.35,
+      carrefour: 9.15,
+      dia: 8.79,
+      alcampo: 8.49,
+      consum: 8.89,
+      eroski: 8.99,
+      hipercor: 9.45,
+      'el corte ingles': 9.5,
+    },
   },
   '8410076472113': {
     barcode: '8410076472113',
@@ -140,6 +153,18 @@ export const BARCODE_CATALOG: Record<string, BarcodeCatalogEntry> = {
     category: 'Panadería y Café',
     notes: '100% Arábica · Ideal cafetera espresso',
     imageUrl: '/src/assets/images/product_coffee_beans_1797957211378.jpg',
+    storePrices: {
+      carrefour: 5.45,
+      mercadona: 5.15,
+      lidl: 4.89,
+      aldi: 4.95,
+      dia: 5.29,
+      alcampo: 5.05,
+      consum: 5.35,
+      eroski: 5.39,
+      hipercor: 5.85,
+      'el corte ingles': 5.9,
+    },
   },
   '8422245011902': {
     barcode: '8422245011902',
@@ -149,6 +174,18 @@ export const BARCODE_CATALOG: Record<string, BarcodeCatalogEntry> = {
     category: 'Lácteos y Bebidas',
     notes: 'Sin azúcares añadidos · Pack ahorro',
     imageUrl: '/src/assets/images/product_oat_milk_1797957214234.jpg',
+    storePrices: {
+      lidl: 1.65,
+      aldi: 1.62,
+      mercadona: 1.75,
+      carrefour: 1.85,
+      dia: 1.72,
+      alcampo: 1.69,
+      consum: 1.79,
+      eroski: 1.82,
+      hipercor: 1.99,
+      'el corte ingles': 2.05,
+    },
   },
   '8436012345678': {
     barcode: '8436012345678',
@@ -158,6 +195,18 @@ export const BARCODE_CATALOG: Record<string, BarcodeCatalogEntry> = {
     category: 'Frescos y Fruta',
     notes: 'Temporada · Revisar madurez',
     imageUrl: '/src/assets/images/product_berries_box_1797957212451.jpg',
+    storePrices: {
+      aldi: 2.79,
+      lidl: 2.85,
+      mercadona: 2.95,
+      carrefour: 3.19,
+      dia: 2.89,
+      alcampo: 2.75,
+      consum: 2.99,
+      eroski: 3.09,
+      hipercor: 3.45,
+      'el corte ingles': 3.5,
+    },
   },
   '5449000000996': {
     barcode: '5449000000996',
@@ -166,6 +215,18 @@ export const BARCODE_CATALOG: Record<string, BarcodeCatalogEntry> = {
     store: 'Carrefour',
     category: 'Lácteos y Bebidas',
     notes: 'Botella familiar 2 litros',
+    storePrices: {
+      carrefour: 2.15,
+      mercadona: 2.09,
+      lidl: 1.95,
+      aldi: 1.95,
+      dia: 2.12,
+      alcampo: 1.99,
+      consum: 2.18,
+      eroski: 2.2,
+      hipercor: 2.35,
+      'el corte ingles': 2.39,
+    },
   },
   '8410128010124': {
     barcode: '8410128010124',
@@ -174,6 +235,17 @@ export const BARCODE_CATALOG: Record<string, BarcodeCatalogEntry> = {
     store: 'Mercadona',
     category: 'Lácteos y Bebidas',
     notes: '1,05 €/litro en pack',
+    storePrices: {
+      mercadona: 6.3,
+      lidl: 5.94,
+      aldi: 5.94,
+      carrefour: 6.48,
+      dia: 6.18,
+      alcampo: 6.06,
+      consum: 6.36,
+      eroski: 6.42,
+      hipercor: 6.9,
+    },
   },
   '8480000234896': {
     barcode: '8480000234896',
@@ -182,6 +254,17 @@ export const BARCODE_CATALOG: Record<string, BarcodeCatalogEntry> = {
     store: 'Mercadona',
     category: 'Limpieza y Hogar',
     notes: 'Garrafa 3 litros',
+    storePrices: {
+      mercadona: 4.85,
+      lidl: 4.49,
+      aldi: 4.55,
+      carrefour: 5.15,
+      dia: 4.79,
+      alcampo: 4.65,
+      consum: 4.95,
+      eroski: 5.05,
+      hipercor: 5.45,
+    },
   },
   '4056489123456': {
     barcode: '4056489123456',
@@ -190,8 +273,105 @@ export const BARCODE_CATALOG: Record<string, BarcodeCatalogEntry> = {
     store: 'Lidl',
     category: 'Panadería y Café',
     notes: 'Horneado diario',
+    storePrices: {
+      lidl: 1.89,
+      aldi: 1.85,
+      mercadona: 1.99,
+      carrefour: 2.15,
+      dia: 1.95,
+      alcampo: 1.92,
+      consum: 2.05,
+      eroski: 2.1,
+      hipercor: 2.39,
+    },
   },
 };
+
+const STORE_PRICE_MULTIPLIERS: Array<[string, number]> = [
+  ['aldi', 0.92],
+  ['lidl', 0.93],
+  ['alcampo', 0.95],
+  ['dia', 0.97],
+  ['consum', 0.99],
+  ['mercadona', 1.0],
+  ['spar', 1.03],
+  ['carrefour', 1.04],
+  ['eroski', 1.05],
+  ['hipercor', 1.12],
+  ['el corte ingles', 1.14],
+];
+
+function getStoreMultiplier(storeName: string): number {
+  const norm = normalizeText(storeName);
+  if (!norm) return 1.0;
+  for (const [key, mult] of STORE_PRICE_MULTIPLIERS) {
+    if (norm.includes(key)) return mult;
+  }
+  return 1.0;
+}
+
+function estimateBaseCategoryPrice(name: string, category: string): number {
+  const lower = normalizeText(name);
+  if (lower.includes('aceite')) return 7.95;
+  if (lower.includes('cafe')) return 4.45;
+  if (lower.includes('salmon') || lower.includes('carne') || lower.includes('ternera')) return 6.95;
+  if (lower.includes('detergente')) return 4.95;
+  if (lower.includes('pack 6') || lower.includes('pack x6')) return 5.4;
+  if (lower.includes('leche') || lower.includes('avena') || lower.includes('pan')) return 1.45;
+  switch (category) {
+    case 'Carnes y Pescado':
+      return 5.5;
+    case 'Limpieza y Hogar':
+      return 3.85;
+    case 'Farmacia y Salud':
+      return 7.5;
+    case 'Frescos y Fruta':
+      return 2.45;
+    case 'Lácteos y Bebidas':
+      return 1.65;
+    case 'Panadería y Café':
+      return 2.25;
+    default:
+      return 2.65;
+  }
+}
+
+export function resolveProductPriceForStore(params: {
+  barcode: string;
+  name: string;
+  category: string;
+  store: string;
+  basePrice?: number;
+  learnedPricesByStore?: Record<string, number>;
+}): { price: number; source: 'learned_store' | 'catalog_store' | 'estimated_store' } {
+  const storeNorm = normalizeText(params.store);
+  if (params.learnedPricesByStore && storeNorm) {
+    for (const [k, v] of Object.entries(params.learnedPricesByStore)) {
+      if (normalizeText(k) === storeNorm && Number.isFinite(v) && v > 0) {
+        return { price: Math.round(v * 100) / 100, source: 'learned_store' };
+      }
+    }
+  }
+
+  const cleanCode = (params.barcode || '').replace(/\D/g, '');
+  const catalog = cleanCode ? BARCODE_CATALOG[cleanCode] : undefined;
+  if (catalog?.storePrices && storeNorm) {
+    for (const [k, v] of Object.entries(catalog.storePrices)) {
+      if (storeNorm.includes(k) || k.includes(storeNorm)) {
+        return { price: Math.round(v * 100) / 100, source: 'catalog_store' };
+      }
+    }
+  }
+
+  const base =
+    typeof params.basePrice === 'number' && params.basePrice > 0
+      ? params.basePrice
+      : catalog?.price && catalog.price > 0
+        ? catalog.price
+        : estimateBaseCategoryPrice(params.name, params.category);
+  const adjusted = Math.round(base * getStoreMultiplier(params.store) * 100) / 100;
+  return { price: adjusted, source: 'estimated_store' };
+}
 
 export function toCents(value: number): number {
   if (!Number.isFinite(value) || value < 0) return 0;

@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Loader2,
   MapPin,
+  Mic,
   ShieldCheck,
   Wifi,
   XCircle,
@@ -12,7 +13,9 @@ import {
 import {
   checkAllPermissionsStatus,
   requestCameraPermission,
+  requestExactAlarmsIfSupported,
   requestLocationAndFetchNearby,
+  requestMicrophonePermission,
   requestNotificationsPermissionNativeOrWeb,
   verifyRealInternetConnection,
   type AppPermissionsSnapshot,
@@ -48,6 +51,8 @@ function StatusChip({ state }: { state: PermissionStatusValue | boolean }) {
   );
 }
 
+const pauseMs = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
+
 export const PermissionsGateModal: React.FC<PermissionsGateModalProps> = ({
   isOpen,
   onComplete,
@@ -55,11 +60,14 @@ export const PermissionsGateModal: React.FC<PermissionsGateModalProps> = ({
   const [status, setStatus] = useState<AppPermissionsSnapshot>({
     internet: typeof navigator !== 'undefined' ? navigator.onLine !== false : true,
     camera: 'prompt',
+    microphone: 'prompt',
     location: 'prompt',
     notifications: 'prompt',
   });
   const [locationLabel, setLocationLabel] = useState('');
-  const [busyKey, setBusyKey] = useState<'all' | 'internet' | 'location' | 'camera' | 'notifications' | null>(null);
+  const [busyKey, setBusyKey] = useState<
+    'all' | 'internet' | 'location' | 'camera' | 'microphone' | 'notifications' | null
+  >(null);
   const [feedbackNote, setFeedbackNote] = useState('');
 
   useEffect(() => {
@@ -100,11 +108,12 @@ export const PermissionsGateModal: React.FC<PermissionsGateModalProps> = ({
     setStatus((prev) => ({ ...prev, location: res.status }));
     if (res.location?.cityLabel) {
       setLocationLabel(res.location.cityLabel);
+      setFeedbackNote(`Ubicación activada en ${res.location.cityLabel}.`);
     } else if (res.nearbySupermarkets.length > 0) {
       setLocationLabel(`${res.nearbySupermarkets.length} tiendas cercanas detectadas`);
-    }
-    if (res.status === 'denied') {
-      setFeedbackNote('Permiso de ubicación bloqueado. Puedes activarlo en los ajustes de Android.');
+      setFeedbackNote(`${res.nearbySupermarkets.length} supermercados detectados cerca de ti.`);
+    } else if (res.status === 'denied') {
+      setFeedbackNote('Permiso de ubicación bloqueado. Puedes activarlo en Ajustes > Aplicaciones > MiCesta.');
     }
     setBusyKey(null);
   };
@@ -114,8 +123,27 @@ export const PermissionsGateModal: React.FC<PermissionsGateModalProps> = ({
     setFeedbackNote('');
     const cam = await requestCameraPermission();
     setStatus((prev) => ({ ...prev, camera: cam }));
-    if (cam === 'denied') {
+    if (cam === 'granted') {
+      setFeedbackNote('Cámara activada para escanear códigos y hacer fotos.');
+    } else if (cam === 'denied') {
       setFeedbackNote('Permiso de cámara denegado. Actívalo en Ajustes > Aplicaciones > MiCesta.');
+    } else {
+      setFeedbackNote('No se detectó cámara web activa; en el móvil funcionará al pulsar hacer foto.');
+    }
+    setBusyKey(null);
+  };
+
+  const handleRequestMicrophone = async () => {
+    setBusyKey('microphone');
+    setFeedbackNote('');
+    const mic = await requestMicrophonePermission();
+    setStatus((prev) => ({ ...prev, microphone: mic }));
+    if (mic === 'granted') {
+      setFeedbackNote('Micrófono activado para dictar productos en tu lista.');
+    } else if (mic === 'denied') {
+      setFeedbackNote('Permiso de micrófono denegado. Actívalo en Ajustes > Aplicaciones > MiCesta.');
+    } else {
+      setFeedbackNote('No se detectó micrófono disponible en este navegador o dispositivo.');
     }
     setBusyKey(null);
   };
@@ -124,6 +152,20 @@ export const PermissionsGateModal: React.FC<PermissionsGateModalProps> = ({
     setBusyKey('notifications');
     setFeedbackNote('');
     const notif = await requestNotificationsPermissionNativeOrWeb();
+    if (notif === 'granted') {
+      await requestExactAlarmsIfSupported();
+      setFeedbackNote('¡Notificaciones activadas! Recibirás avisos incluso con la app cerrada.');
+    } else if (notif === 'denied') {
+      setFeedbackNote(
+        'Notificaciones bloqueadas aquí. En tu móvil actívalas en Ajustes > Aplicaciones > MiCesta > Notificaciones.'
+      );
+    } else if (notif === 'unavailable') {
+      setFeedbackNote(
+        'Este navegador web no soporta notificaciones nativas; en la app Android instalada (APK) funcionarán aunque la cierres.'
+      );
+    } else {
+      setFeedbackNote('Si no apareció la ventana del sistema, vuelve a pulsar Permitir.');
+    }
     setStatus((prev) => ({ ...prev, notifications: notif }));
     setBusyKey(null);
   };
@@ -134,12 +176,20 @@ export const PermissionsGateModal: React.FC<PermissionsGateModalProps> = ({
     try {
       const okNet = await verifyRealInternetConnection();
       const camRes = await requestCameraPermission();
+      await pauseMs(220);
+      const micRes = await requestMicrophonePermission();
+      await pauseMs(220);
       const locRes = await requestLocationAndFetchNearby();
+      await pauseMs(220);
       const notifRes = await requestNotificationsPermissionNativeOrWeb();
+      if (notifRes === 'granted') {
+        await requestExactAlarmsIfSupported();
+      }
 
       setStatus({
         internet: okNet,
         camera: camRes,
+        microphone: micRes,
         location: locRes.status,
         notifications: notifRes,
       });
@@ -170,7 +220,7 @@ export const PermissionsGateModal: React.FC<PermissionsGateModalProps> = ({
               Permisos necesarios antes de empezar
             </h2>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-              Actívalos una sola vez para usar cámara, ofertas por ubicación y alertas aunque la app esté cerrada.
+              Actívalos una sola vez para usar cámara, micrófono, ofertas por ubicación y alertas aunque la app esté cerrada.
             </p>
           </div>
         </div>
@@ -258,7 +308,34 @@ export const PermissionsGateModal: React.FC<PermissionsGateModalProps> = ({
             </div>
           </div>
 
-          {/* 4. Notificaciones en segundo plano */}
+          {/* 4. Micrófono */}
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 p-3.5 flex items-center justify-between gap-3">
+            <div className="flex items-start gap-3 min-w-0">
+              <span className="h-9 w-9 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-emerald-900 dark:text-emerald-400 shrink-0">
+                <Mic className="w-4 h-4" />
+              </span>
+              <div className="min-w-0">
+                <div className="text-sm font-bold text-slate-900 dark:text-white">Micrófono</div>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Dictar productos por voz rápidamente en tu lista.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <StatusChip state={status.microphone} />
+              <button
+                type="button"
+                data-testid="grant-microphone-btn"
+                onClick={() => void handleRequestMicrophone()}
+                disabled={busyKey !== null}
+                className="min-h-[34px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100"
+              >
+                {busyKey === 'microphone' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Permitir'}
+              </button>
+            </div>
+          </div>
+
+          {/* 5. Notificaciones en segundo plano */}
           <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 p-3.5 flex items-center justify-between gap-3">
             <div className="flex items-start gap-3 min-w-0">
               <span className="h-9 w-9 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-emerald-900 dark:text-emerald-400 shrink-0">
@@ -290,6 +367,7 @@ export const PermissionsGateModal: React.FC<PermissionsGateModalProps> = ({
           {feedbackNote && (
             <p
               role="status"
+              data-testid="permissions-feedback-note"
               className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-3.5 py-2.5 text-xs font-medium text-emerald-900 dark:text-emerald-200"
             >
               {feedbackNote}
