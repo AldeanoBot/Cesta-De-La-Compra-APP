@@ -290,6 +290,29 @@ export interface Messages {
     fontStyleLabel: string;
     fontSizeLabel: string;
     defaultSortLabel: string;
+    installTitle: string;
+    installSubtitle: string;
+    installBtn: string;
+    installedBadge: string;
+    installAndroidTip: string;
+    installIosTip: string;
+    installDesktopTip: string;
+    adminTitle: string;
+    adminSubtitle: string;
+    adminSetupHint: string;
+    adminLoginHint: string;
+    adminPasswordLabel: string;
+    adminPasswordPlaceholder: string;
+    adminActivateBtn: string;
+    adminUnlockBtn: string;
+    adminLockBtn: string;
+    adminActiveBadge: string;
+    adminDownloadBtn: string;
+    adminDownloadingBtn: string;
+    adminWhereToPutTitle: string;
+    adminWhereToPutStep1: string;
+    adminWhereToPutStep2: string;
+    adminWhereToPutStep3: string;
   };
   modal: {
     editTitle: string;
@@ -515,6 +538,29 @@ const ES: Messages = {
     fontStyleLabel: 'Estilo de letra',
     fontSizeLabel: 'Tamaño de letra',
     defaultSortLabel: 'Ordenar productos',
+    installTitle: 'Instalar aplicación',
+    installSubtitle: 'Guarda MiCesta en la pantalla de inicio de tu móvil o PC para abrirla al instante y usarla sin conexión.',
+    installBtn: 'Instalar aplicación',
+    installedBadge: 'Instalada en este dispositivo',
+    installAndroidTip: 'En Android (Chrome o Navegador Mi), pulsa Instalar arriba o abre el menú ⋮ -> Instalar aplicación.',
+    installIosTip: 'En iPhone/iPad (Safari), pulsa el botón Compartir y elige "Añadir a pantalla de inicio".',
+    installDesktopTip: 'En Chrome o Edge de ordenador, pulsa el icono de instalar en la barra de direcciones o menú -> Instalar MiCesta.',
+    adminTitle: 'Modo administrador',
+    adminSubtitle: 'Descarga el proyecto completo para generar tu .APK de Android o subirlo a tu propio servidor.',
+    adminSetupHint: 'Primer uso: escribe tu contraseña de administrador para activar y proteger este panel.',
+    adminLoginHint: 'Introduce la contraseña de administrador para desbloquear la descarga del proyecto.',
+    adminPasswordLabel: 'Contraseña de administrador',
+    adminPasswordPlaceholder: 'Escribe la contraseña...',
+    adminActivateBtn: 'Activar y entrar',
+    adminUnlockBtn: 'Entrar en modo administrador',
+    adminLockBtn: 'Salir de modo administrador',
+    adminActiveBadge: 'Activo',
+    adminDownloadBtn: 'Descargar proyecto completo (.zip)',
+    adminDownloadingBtn: 'Preparando .zip...',
+    adminWhereToPutTitle: '¿Dónde lo subo para sacar el .APK?',
+    adminWhereToPutStep1: '1. Sube los archivos descomprimidos del ZIP a un repositorio en GitHub (incluyendo .github/workflows/build-apk.yml).',
+    adminWhereToPutStep2: '2. Entra en la pestaña Actions -> Compilar APK Android MiCesta -> Run workflow.',
+    adminWhereToPutStep3: '3. En unos 2 minutos descarga MiCesta-Android-APK (app-debug.apk), o ábrelo con Android Studio.',
   },
   modal: {
     editTitle: 'Editar producto',
@@ -740,6 +786,29 @@ const EN: Messages = {
     fontStyleLabel: 'Font style',
     fontSizeLabel: 'Font size',
     defaultSortLabel: 'Sort products',
+    installTitle: 'Install app',
+    installSubtitle: 'Add MiCesta directly to your home screen for quick launch and offline access.',
+    installBtn: 'Install app',
+    installedBadge: 'Installed on this device',
+    installAndroidTip: 'On Android Chrome or Mi Browser, tap Install above or open menu ⋮ -> Install app.',
+    installIosTip: 'On iPhone/iPad Safari, tap Share -> Add to Home Screen.',
+    installDesktopTip: 'In Chrome or Edge desktop, click the install icon in the address bar or menu -> Install MiCesta.',
+    adminTitle: 'Admin mode',
+    adminSubtitle: 'Download the full project package to generate your Android APK or host it.',
+    adminSetupHint: 'First-time setup: enter your chosen admin passcode once to activate and lock this panel.',
+    adminLoginHint: 'Enter the admin passcode to unlock full project download.',
+    adminPasswordLabel: 'Admin passcode',
+    adminPasswordPlaceholder: 'Enter passcode...',
+    adminActivateBtn: 'Activate & unlock',
+    adminUnlockBtn: 'Unlock admin mode',
+    adminLockBtn: 'Exit admin mode',
+    adminActiveBadge: 'Active',
+    adminDownloadBtn: 'Download full project (.zip)',
+    adminDownloadingBtn: 'Preparing .zip...',
+    adminWhereToPutTitle: 'Where do I upload it to build the .APK?',
+    adminWhereToPutStep1: '1. Upload the extracted ZIP contents to a GitHub repository (including .github/workflows/build-apk.yml).',
+    adminWhereToPutStep2: '2. Open the Actions tab -> Compilar APK Android MiCesta -> Run workflow.',
+    adminWhereToPutStep3: '3. After ~2 minutes, download MiCesta-Android-APK (app-debug.apk), or open it in Android Studio.',
   },
   modal: {
     editTitle: 'Edit product',

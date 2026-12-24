@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Bell,
   BellOff,
@@ -6,12 +6,21 @@ import {
   Check,
   CheckCircle2,
   Compass,
+  Download,
+  Eye,
+  EyeOff,
+  FolderArchive,
   Globe,
   Info,
+  Lock,
+  LogOut,
   Palette,
   Play,
   Search,
+  ShieldCheck,
+  Smartphone,
 } from 'lucide-react';
+import { usePWAInstall } from '../hooks/usePWAInstall';
 import {
   ACCENT_COLORS,
   FONT_STYLES,
@@ -67,8 +76,175 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [langSearch, setLangSearch] = useState('');
   const [langUpdatedNotice, setLangUpdatedNotice] = useState(false);
 
+  // Install PWA state
+  const { isInstallable, isInstalled, isIOS, isAndroid, install } = usePWAInstall();
+  const [installNotice, setInstallNotice] = useState('');
+
+  // Admin mode state (token stored in memory only, never localStorage)
+  const [adminConfigured, setAdminConfigured] = useState<boolean>(false);
+  const [adminStatusLoading, setAdminStatusLoading] = useState<boolean>(true);
+  const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [adminPasscode, setAdminPasscode] = useState('');
+  const [showPasscode, setShowPasscode] = useState(false);
+  const [adminSubmitting, setAdminSubmitting] = useState(false);
+  const [adminError, setAdminError] = useState('');
+  const [adminSuccessNote, setAdminSuccessNote] = useState('');
+  const [downloadingZip, setDownloadingZip] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/admin/status', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { configured?: boolean } | null) => {
+        if (!active || !data) return;
+        setAdminConfigured(Boolean(data.configured));
+      })
+      .catch(() => {
+        // Keep safe default
+      })
+      .finally(() => {
+        if (active) setAdminStatusLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const filteredLanguages = useMemo(() => filterLanguages(langSearch), [langSearch]);
   const activeLanguageOption = useMemo(() => getLanguageOption(language), [language]);
+
+  const handleInstallApp = async () => {
+    setInstallNotice('');
+    try {
+      const accepted = await install();
+      if (accepted) {
+        setInstallNotice('¡MiCesta instalada en tu dispositivo!');
+      } else {
+        setInstallNotice(
+          isIOS
+            ? messages.settings.installIosTip
+            : isAndroid
+              ? messages.settings.installAndroidTip
+              : messages.settings.installDesktopTip
+        );
+      }
+    } catch {
+      setInstallNotice(
+        isIOS
+          ? messages.settings.installIosTip
+          : isAndroid
+            ? messages.settings.installAndroidTip
+            : messages.settings.installDesktopTip
+      );
+    }
+  };
+
+  const handleAdminSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAdminError('');
+    setAdminSuccessNote('');
+
+    const trimmed = adminPasscode.trim();
+    if (trimmed.length < 4) {
+      setAdminError('Introduce una contraseña de al menos 4 caracteres.');
+      return;
+    }
+
+    setAdminSubmitting(true);
+    try {
+      const endpoint = adminConfigured ? '/api/admin/login' : '/api/admin/claim';
+      let res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passcode: trimmed }),
+      });
+
+      // If another session claimed right before us, fall back cleanly to login
+      if (res.status === 409 && endpoint === '/api/admin/claim') {
+        setAdminConfigured(true);
+        res = await fetch('/api/admin/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ passcode: trimmed }),
+        });
+      }
+
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        token?: string;
+        error?: string;
+      };
+
+      if (!res.ok || !data.token) {
+        setAdminError(data.error || 'No se pudo verificar la contraseña.');
+        return;
+      }
+
+      setAdminConfigured(true);
+      setAdminToken(data.token);
+      setAdminPasscode('');
+      setShowPasscode(false);
+      setAdminSuccessNote('Modo administrador activado correctamente.');
+    } catch {
+      setAdminError('No se pudo conectar con el servidor para validar la contraseña.');
+    } finally {
+      setAdminSubmitting(false);
+    }
+  };
+
+  const handleAdminLogout = async () => {
+    const token = adminToken;
+    setAdminToken(null);
+    setAdminSuccessNote('');
+    setAdminError('');
+    if (token) {
+      try {
+        await fetch('/api/admin/logout', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      } catch {
+        // Token already cleared locally
+      }
+    }
+  };
+
+  const handleDownloadProjectZip = async () => {
+    if (!adminToken) return;
+    setAdminError('');
+    setAdminSuccessNote('');
+    setDownloadingZip(true);
+    try {
+      const res = await fetch('/api/download-android-project', {
+        headers: { Authorization: `Bearer ${adminToken}` },
+        cache: 'no-store',
+      });
+      if (res.status === 401) {
+        setAdminToken(null);
+        setAdminError('Tu sesión de administrador caducó. Vuelve a introducir la contraseña.');
+        return;
+      }
+      if (!res.ok) {
+        const errData = (await res.json().catch(() => ({}))) as { error?: string };
+        setAdminError(errData.error || 'No se pudo generar el archivo ZIP del proyecto.');
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'MiCesta-Android-APK-Project.zip';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      setAdminSuccessNote('Proyecto completo descargado: MiCesta-Android-APK-Project.zip');
+    } catch {
+      setAdminError('Error descargando el archivo ZIP del proyecto.');
+    } finally {
+      setDownloadingZip(false);
+    }
+  };
 
   const handleRequestOrToggleNotifications = async () => {
     setStatusNote('');
@@ -531,6 +707,214 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <Info className="w-4 h-4 text-emerald-900 dark:text-emerald-400 shrink-0 mt-0.5" />
             <span>{messages.settings.mobileTipPrefix}</span>
           </div>
+        </section>
+
+        {/* Install App Section */}
+        <section
+          data-testid="install-app-section"
+          className="rounded-2xl bg-white dark:bg-[#171A21] border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-4"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3.5">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 dark:bg-slate-800 text-emerald-900 dark:text-emerald-400 shrink-0">
+                <Smartphone className="w-5 h-5" />
+              </span>
+              <div>
+                <h2 className="text-base font-bold text-slate-900 dark:text-white font-display">
+                  {messages.settings.installTitle}
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  {messages.settings.installSubtitle}
+                </p>
+              </div>
+            </div>
+
+            {isInstalled ? (
+              <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-300 text-xs font-semibold border border-emerald-200 dark:border-emerald-800 shrink-0">
+                <CheckCircle2 className="w-4 h-4" />
+                <span>{messages.settings.installedBadge}</span>
+              </span>
+            ) : isInstallable ? (
+              <button
+                type="button"
+                data-testid="settings-install-app-btn"
+                onClick={handleInstallApp}
+                className="min-h-[44px] px-4 rounded-xl bg-emerald-900 hover:bg-emerald-950 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Download className="w-4 h-4" />
+                <span>{messages.settings.installBtn}</span>
+              </button>
+            ) : null}
+          </div>
+
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-800/80 px-4 py-3 text-xs text-slate-600 dark:text-slate-300 leading-relaxed flex items-start gap-2.5">
+            <Info className="w-4 h-4 text-emerald-900 dark:text-emerald-400 shrink-0 mt-0.5" />
+            <span>
+              {isIOS
+                ? messages.settings.installIosTip
+                : isAndroid
+                  ? messages.settings.installAndroidTip
+                  : messages.settings.installDesktopTip}
+            </span>
+          </div>
+
+          {installNotice && (
+            <p role="status" className="text-xs font-medium text-emerald-900 dark:text-emerald-400">
+              {installNotice}
+            </p>
+          )}
+        </section>
+
+        {/* Admin Mode Section (Protected Project ZIP Download & APK Guide) */}
+        <section
+          data-testid="admin-mode-section"
+          className="rounded-2xl bg-white dark:bg-[#171A21] border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-4"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3.5">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 shrink-0">
+                {adminToken ? <ShieldCheck className="w-5 h-5 text-emerald-700 dark:text-emerald-400" /> : <Lock className="w-5 h-5" />}
+              </span>
+              <div>
+                <h2 className="text-base font-bold text-slate-900 dark:text-white font-display">
+                  {messages.settings.adminTitle}
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  {messages.settings.adminSubtitle}
+                </p>
+              </div>
+            </div>
+
+            {adminToken && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-300 text-xs font-semibold border border-emerald-200 dark:border-emerald-800 shrink-0">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>{messages.settings.adminActiveBadge}</span>
+              </span>
+            )}
+          </div>
+
+          {!adminToken ? (
+            <form onSubmit={handleAdminSubmit} className="space-y-3">
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                {adminStatusLoading
+                  ? messages.settings.adminLoginHint
+                  : adminConfigured
+                    ? messages.settings.adminLoginHint
+                    : messages.settings.adminSetupHint}
+              </p>
+
+              <div className="flex flex-col sm:flex-row gap-2.5 sm:items-end">
+                <div className="flex-1 space-y-1.5">
+                  <label
+                    htmlFor="admin-passcode-input"
+                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                  >
+                    {messages.settings.adminPasswordLabel}
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="admin-passcode-input"
+                      data-testid="admin-password-input"
+                      type={showPasscode ? 'text' : 'password'}
+                      value={adminPasscode}
+                      onChange={(e) => setAdminPasscode(e.target.value)}
+                      placeholder={messages.settings.adminPasswordPlaceholder}
+                      autoComplete="current-password"
+                      className="w-full min-h-[44px] pl-3.5 pr-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-900"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPasscode((prev) => !prev)}
+                      aria-label={showPasscode ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8 flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white"
+                    >
+                      {showPasscode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  data-testid="admin-unlock-btn"
+                  disabled={adminSubmitting}
+                  className="min-h-[44px] px-5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-emerald-900 dark:hover:bg-emerald-950 disabled:opacity-60 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+                >
+                  {adminConfigured
+                    ? messages.settings.adminUnlockBtn
+                    : messages.settings.adminActivateBtn}
+                </button>
+              </div>
+
+              {adminError && (
+                <p
+                  role="alert"
+                  data-testid="admin-error-message"
+                  className="rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 px-3.5 py-2.5 text-xs font-medium text-rose-800 dark:text-rose-200"
+                >
+                  {adminError}
+                </p>
+              )}
+            </form>
+          ) : (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  data-testid="admin-download-zip-btn"
+                  onClick={handleDownloadProjectZip}
+                  disabled={downloadingZip}
+                  className="min-h-[44px] px-4 rounded-xl bg-emerald-900 hover:bg-emerald-950 disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-2 transition-colors whitespace-nowrap"
+                >
+                  <FolderArchive className="w-4 h-4" />
+                  <span>
+                    {downloadingZip
+                      ? messages.settings.adminDownloadingBtn
+                      : messages.settings.adminDownloadBtn}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="admin-logout-btn"
+                  onClick={handleAdminLogout}
+                  className="min-h-[44px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2 transition-colors whitespace-nowrap"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>{messages.settings.adminLockBtn}</span>
+                </button>
+              </div>
+
+              {adminError && (
+                <p
+                  role="alert"
+                  className="rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 px-3.5 py-2.5 text-xs font-medium text-rose-800 dark:text-rose-200"
+                >
+                  {adminError}
+                </p>
+              )}
+
+              {adminSuccessNote && (
+                <p
+                  role="status"
+                  data-testid="admin-success-message"
+                  className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 px-3.5 py-2.5 text-xs font-medium text-emerald-900 dark:text-emerald-200"
+                >
+                  {adminSuccessNote}
+                </p>
+              )}
+
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-4 space-y-2">
+                <h3 className="text-xs font-bold text-slate-900 dark:text-white">
+                  {messages.settings.adminWhereToPutTitle}
+                </h3>
+                <ol className="space-y-1.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  <li>{messages.settings.adminWhereToPutStep1}</li>
+                  <li>{messages.settings.adminWhereToPutStep2}</li>
+                  <li>{messages.settings.adminWhereToPutStep3}</li>
+                </ol>
+              </div>
+            </div>
+          )}
         </section>
       </div>
 

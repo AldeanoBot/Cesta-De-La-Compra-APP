@@ -10,6 +10,7 @@ import {
   lookupBarcodeCatalog,
   resolveRealisticProductPhotoUrl,
 } from './src/utils/shopping.ts';
+import { createAdminAuthManager, extractBearerToken } from './src/utils/adminAuth.ts';
 
 dotenv.config();
 
@@ -34,8 +35,49 @@ async function startServer() {
   const app = express();
   app.use(express.json({ limit: '5mb' }));
 
+  const adminAuth = createAdminAuthManager(() => process.env.ADMIN_PASSCODE);
+
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, service: 'micesta-server' });
+  });
+
+  app.get('/api/admin/status', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const token = extractBearerToken(req.headers.authorization);
+    res.json({
+      configured: adminAuth.isConfigured(),
+      unlocked: adminAuth.verifyToken(token),
+    });
+  });
+
+  app.post('/api/admin/claim', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
+    const result = adminAuth.claimInitialPasscode(passcode);
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.json({ ok: true, token: result.token });
+  });
+
+  app.post('/api/admin/login', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
+    const clientKey = req.ip || 'local';
+    const result = adminAuth.loginWithPasscode(passcode, clientKey);
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.json({ ok: true, token: result.token });
+  });
+
+  app.post('/api/admin/logout', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const token = extractBearerToken(req.headers.authorization);
+    adminAuth.revokeToken(token);
+    res.json({ ok: true });
   });
 
   // Lookup real product by barcode across 4 free internet databases (Open Food Facts, Open Beauty Facts, Open Products Facts, UPCitemdb)
@@ -649,211 +691,58 @@ async function startServer() {
     });
   });
 
-  // Download complete Android Capacitor + PWA project ZIP for building APK
-  app.get('/api/download-android-project', async (_req, res) => {
+  // Download complete Android Capacitor + PWA project ZIP for building APK (admin-only)
+  app.get('/api/download-android-project', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const token = extractBearerToken(req.headers.authorization);
+    if (!adminAuth.verifyToken(token)) {
+      res.status(401).json({ error: 'Acceso restringido. Desbloquea el modo administrador en Ajustes.' });
+      return;
+    }
+
     try {
       const zip = new JSZip();
 
-      const capacitorConfig = {
-        appId: 'com.micesta.compra',
-        appName: 'MiCesta',
-        webDir: 'dist',
-        bundledWebRuntime: false,
-        android: {
-          allowMixedContent: true,
-          captureInput: true,
-          webContentsDebuggingEnabled: false,
-        },
-        plugins: {
-          LocalNotifications: {
-            smallIcon: 'ic_stat_icon_config_sample',
-            iconColor: '#0D9488',
-          },
-        },
-      };
-
-      zip.file('capacitor.config.json', JSON.stringify(capacitorConfig, null, 2));
-
-      zip.file(
-        'package.capacitor.json',
-        JSON.stringify(
-          {
-            name: 'micesta-android',
-            version: '1.0.0',
-            type: 'module',
-            scripts: {
-              build: 'vite build',
-              'android:init': 'npx cap add android',
-              'android:sync': 'npm run build && npx cap sync android',
-              'android:open': 'npx cap open android',
-            },
-            dependencies: {
-              '@capacitor/android': '^6.1.2',
-              '@capacitor/camera': '^6.0.2',
-              '@capacitor/core': '^6.1.2',
-              '@capacitor/local-notifications': '^6.1.0',
-              '@zxing/browser': '^0.1.5',
-              'lucide-react': '^0.546.0',
-              react: '^19.0.1',
-              'react-dom': '^19.0.1',
-            },
-            devDependencies: {
-              '@capacitor/cli': '^6.1.2',
-              '@tailwindcss/vite': '^4.3.3',
-              '@vitejs/plugin-react': '^6.1.1',
-              tailwindcss: '^4.3.3',
-              typescript: '^5.8.0',
-              vite: '^6.2.0',
-              'vite-plugin-pwa': '^0.21.1',
-            },
-          },
-          null,
-          2
-        )
-      );
-
-      zip.file(
-        'android-config/AndroidManifest.xml',
-        `<?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Permisos necesarios para Xiaomi Redmi Note 14/15 (HyperOS) y Android 7.0 a 15 -->
-    <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.CAMERA" />
-    <uses-permission android:name="android.permission.VIBRATE" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
-
-    <uses-feature android:name="android.hardware.camera" android:required="false" />
-    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
-
-    <application
-        android:allowBackup="true"
-        android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
-        android:roundIcon="@mipmap/ic_launcher_round"
-        android:supportsRtl="true"
-        android:theme="@style/AppTheme">
-        <activity
-            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
-            android:name=".MainActivity"
-            android:label="@string/title_activity_main"
-            android:theme="@style/AppTheme.NoActionBarLaunch"
-            android:launchMode="singleTask"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
-    </application>
-</manifest>
-`
-      );
-
-      zip.file(
-        'android-config/variables.gradle',
-        `ext {
-    minSdkVersion = 24
-    compileSdkVersion = 35
-    targetSdkVersion = 35
-    androidxActivityVersion = '1.9.2'
-    androidxAppCompatVersion = '1.7.0'
-    androidxCoordinatorLayoutVersion = '1.2.0'
-    androidxCoreVersion = '1.15.0'
-    androidxFragmentVersion = '1.8.4'
-    coreSplashScreenVersion = '1.0.1'
-    androidxWebkitVersion = '1.12.1'
-    junitVersion = '4.13.2'
-    androidxJunitVersion = '1.2.1'
-    androidxEspressoCoreVersion = '3.6.1'
-    cordovaAndroidVersion = '10.1.1'
-}
-`
-      );
-
-      zip.file(
-        '.github/workflows/build-apk.yml',
-        `name: Compilar APK Android MiCesta
-on:
-  workflow_dispatch:
-  push:
-    branches: [ main ]
-
-jobs:
-  build-apk:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-      - name: Instalar dependencias y compilar Web
-        run: |
-          cp package.capacitor.json package.json
-          npm install
-          npm run build
-      - name: Generar proyecto Android Capacitor
-        run: |
-          npx cap add android
-          cp android-config/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
-          cp android-config/variables.gradle android/variables.gradle
-          npx cap sync android
-      - name: Compilar APK Debug (Android 7.0 a 15 / Xiaomi Redmi Note 14-15)
-        run: |
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug
-      - name: Subir APK listo para descargar
-        uses: actions/upload-artifact@v4
-        with:
-          name: MiCesta-Android-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-`
-      );
-
       zip.file(
         'README_XIAOMI_ANDROID.md',
-        `# MiCesta — Guía para Xiaomi Redmi Note 14, 15 y Android (7.0 a 15+)
+        `# MiCesta — Guía rápida para generar tu .APK (GitHub Actions o Android Studio)
 
-Este paquete contiene todo el código fuente completo de **MiCesta** configurado con **Capacitor Android** (\`minSdkVersion 24\` / Android 7.0 hasta \`targetSdkVersion 35\` / Android 15 HyperOS).
+Este ZIP contiene el proyecto completo de **MiCesta** ya configurado con Capacitor Android (\`minSdkVersion 24\` / Android 7.0 hasta \`targetSdkVersion 35\` / Android 15 HyperOS) y flujo automático para GitHub.
 
-## Opción 1: Instalación inmediata sin compilar (Recomendada para Xiaomi Redmi Note)
-1. Abre la URL de la app en **Google Chrome** o **Navegador Mi** en tu Xiaomi Redmi Note 14 / 15.
-2. Pulsa el botón **"Instalar en Android"** dentro de la app (pestaña **Android**) o el menú \`⋮ -> Instalar aplicación\`.
-3. Tendrás el icono nativo en tu pantalla de inicio, funcionamiento sin conexión, cámara para escanear códigos y notificaciones.
+## Dónde subirlo para sacar el .APK sin compilar en tu PC (Gratis en GitHub)
+1. Crea un repositorio nuevo en tu cuenta de **GitHub** (público o privado).
+2. Sube el contenido descomprimido de este ZIP (asegúrate de incluir la carpeta oculta \`.github/workflows/build-apk.yml\`).
+3. En GitHub, entra en la pestaña **Actions** -> **Compilar APK Android MiCesta** -> pulsa **Run workflow** (o haz push a \`main\`).
+4. En ~2 minutos descarga el archivo **MiCesta-Android-APK** (\`app-debug.apk\`) e instálalo en tu móvil Android.
 
-## Opción 2: Compilar el archivo .APK en la nube gratis (sin PC potente)
-1. Sube el contenido de este ZIP a un repositorio privado o público en **GitHub**.
-2. Ve a la pestaña **Actions** -> **Compilar APK Android MiCesta** -> **Run workflow**.
-3. En ~2 minutos descarga el artefacto **MiCesta-Android-APK** (\`app-debug.apk\`) e instálalo en tu Xiaomi activando *"Instalar desde orígenes desconocidos"*.
-
-## Opción 3: Compilar el .APK en tu PC con Android Studio
+## Opción 2: Compilar el .APK en tu ordenador con Android Studio
 \`\`\`bash
-cp package.capacitor.json package.json
 npm install
 npm run build
+npm install --no-save @capacitor/core@^6.1.2 @capacitor/cli@^6.1.2 @capacitor/android@^6.1.2 @capacitor/camera@^6.0.2 @capacitor/local-notifications@^6.1.0
 npx cap add android
 cp android-config/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
 cp android-config/variables.gradle android/variables.gradle
 npx cap sync android
 cd android && ./gradlew assembleDebug
 \`\`\`
-El archivo quedará en: \`android/app/build/outputs/apk/debug/app-debug.apk\`.
+El APK quedará en: \`android/app/build/outputs/apk/debug/app-debug.apk\`.
 
-## Ajustes recomendados en Xiaomi HyperOS / MIUI para Alertas
-- Mantén activado el permiso de **Notificaciones** y **Cámara** para MiCesta.
-- Si compilas el APK, en *Ajustes > Aplicaciones > MiCesta > Ahorro de batería*, selecciona **Sin restricciones** para recibir alertas puntuales el día antes de cada compra.
+## Opción 3: Instalar directamente como app móvil sin compilar
+Abre MiCesta en Google Chrome o en el navegador del móvil y entra en **Ajustes -> Instalar aplicación** (o menú \`⋮ -> Instalar aplicación\`).
 `
       );
 
-      // Bundle live project files cleanly into the ZIP
+      // Copy live project config & workflow files cleanly into the ZIP
       const filesToCopy = [
+        'package.json',
+        'server.ts',
+        'capacitor.config.json',
+        '.env.example',
+        '.gitignore',
+        '.github/workflows/build-apk.yml',
+        'android-config/AndroidManifest.xml',
+        'android-config/variables.gradle',
         'index.html',
         'tsconfig.json',
         'vite.config.ts',
