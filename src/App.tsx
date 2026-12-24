@@ -10,6 +10,7 @@ import { BarcodeScannerModal, type ScannedProductResult } from './components/Bar
 import { BasketView } from './components/BasketView';
 import { OffersView } from './components/OffersView';
 import { OnboardingTutorial, type OnboardingMode } from './components/OnboardingTutorial';
+import { PermissionsGateModal } from './components/PermissionsGateModal';
 import { ProductFormModal } from './components/ProductFormModal';
 import { SettingsView } from './components/SettingsView';
 import { ShoppingListView } from './components/ShoppingListView';
@@ -22,6 +23,12 @@ import {
 } from './utils/appearance';
 import { resolveProductEmoji } from './utils/emojis';
 import { getMessages, type LanguageCode } from './utils/i18n';
+import {
+  hasCompletedPermissionsGate,
+  markPermissionsGateCompleted,
+  sendImmediateNotificationCrossPlatform,
+  syncBackgroundNotifications,
+} from './utils/nativeBridge';
 import {
   createSeedItems,
   getBasketItems,
@@ -82,6 +89,13 @@ export default function App() {
   const [language, setLanguage] = useState<LanguageCode>(() =>
     readStorage<LanguageCode>(STORAGE_KEYS.language, 'es')
   );
+  const [permissionsGateOpen, setPermissionsGateOpen] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('autostart') === '1') return false;
+    }
+    return !hasCompletedPermissionsGate();
+  });
   const [onboardingDone, setOnboardingDone] = useState<boolean>(() =>
     readStorage<boolean>(STORAGE_KEYS.onboardingDone, false)
   );
@@ -211,11 +225,14 @@ export default function App() {
   const basketItems = useMemo(() => getBasketItems(items), [items]);
   const allOffers = useMemo(() => [...extraOffers, ...INITIAL_STORE_OFFERS], [extraOffers]);
 
+  // Sync OS-level scheduled LocalNotifications so alerts fire even with the app completely closed
+  useEffect(() => {
+    void syncBackgroundNotifications(items, notificationsEnabled);
+  }, [items, notificationsEnabled]);
+
   useEffect(() => {
     if (
       notificationsEnabled &&
-      typeof Notification !== 'undefined' &&
-      Notification.permission === 'granted' &&
       dueAlerts.some((a) => a.status === 'due_now')
     ) {
       const notifiedKey = `micesta_notified_${new Date().toISOString().slice(0, 10)}`;
@@ -223,13 +240,10 @@ export default function App() {
         sessionStorage.setItem(notifiedKey, '1');
         const first = dueAlerts.find((a) => a.status === 'due_now');
         if (first) {
-          try {
-            new Notification(`Recordatorio de compra: ${first.item.name}`, {
-              body: `Para comprar en ${first.item.store} (${first.item.buyDate}).`,
-            });
-          } catch {
-            // Ignore notification errors in restricted contexts
-          }
+          void sendImmediateNotificationCrossPlatform(
+            `Recordatorio de compra: ${first.item.name}`,
+            `Para comprar en ${first.item.store} (${first.item.buyDate}).`
+          );
         }
       }
     }
@@ -696,6 +710,7 @@ export default function App() {
               setActiveTab('list');
               setOnboardingMode('tutorial');
             }}
+            onOpenPermissionsModal={() => setPermissionsGateOpen(true)}
             notificationsEnabled={notificationsEnabled}
             onToggleNotificationsEnabled={(enabled) => setNotificationsEnabled(enabled)}
             defaultReminderTiming={defaultReminderTiming}
@@ -789,9 +804,18 @@ export default function App() {
         </div>
       )}
 
+      {/* First-run Permissions Gate BEFORE anything else */}
+      <PermissionsGateModal
+        isOpen={permissionsGateOpen}
+        onComplete={() => {
+          markPermissionsGateCompleted();
+          setPermissionsGateOpen(false);
+        }}
+      />
+
       {/* First-run Language Picker + Spotlight Tutorial */}
       <OnboardingTutorial
-        mode={onboardingMode}
+        mode={permissionsGateOpen ? 'closed' : onboardingMode}
         language={language}
         messages={messages}
         onSelectLanguage={(code) => setLanguage(code)}

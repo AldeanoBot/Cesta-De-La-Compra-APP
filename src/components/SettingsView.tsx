@@ -38,6 +38,13 @@ import {
   type LanguageCode,
   type Messages,
 } from '../utils/i18n';
+import {
+  checkAllPermissionsStatus,
+  hasBackendServerLikely,
+  requestNotificationsPermissionNativeOrWeb,
+  sendImmediateNotificationCrossPlatform,
+  type PermissionStatusValue,
+} from '../utils/nativeBridge';
 import type { ReminderTiming } from '../utils/shopping';
 
 export const APP_VERSION = '1.0.0';
@@ -47,6 +54,7 @@ interface SettingsViewProps {
   language: LanguageCode;
   onChangeLanguage: (code: LanguageCode) => void;
   onReplayTutorial: () => void;
+  onOpenPermissionsModal?: () => void;
   notificationsEnabled: boolean;
   onToggleNotificationsEnabled: (enabled: boolean) => void;
   defaultReminderTiming: ReminderTiming;
@@ -60,6 +68,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   language,
   onChangeLanguage,
   onReplayTutorial,
+  onOpenPermissionsModal,
   notificationsEnabled,
   onToggleNotificationsEnabled,
   defaultReminderTiming,
@@ -70,7 +79,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const messages = providedMessages || getMessages(language);
   const [browserPermission, setBrowserPermission] = useState<string>(() =>
-    typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
+    typeof Notification !== 'undefined' ? Notification.permission : 'prompt'
   );
   const [statusNote, setStatusNote] = useState('');
   const [langSearch, setLangSearch] = useState('');
@@ -93,6 +102,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   useEffect(() => {
     let active = true;
+    void checkAllPermissionsStatus().then((snap) => {
+      if (!active) return;
+      if (snap.notifications !== 'unavailable') {
+        setBrowserPermission(snap.notifications);
+      }
+    });
+
+    if (!hasBackendServerLikely()) {
+      setAdminStatusLoading(false);
+      return () => {
+        active = false;
+      };
+    }
+
     fetch('/api/admin/status', { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { configured?: boolean } | null) => {
@@ -249,71 +272,49 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const handleRequestOrToggleNotifications = async () => {
     setStatusNote('');
 
-    if (typeof Notification === 'undefined') {
-      const next = !notificationsEnabled;
-      onToggleNotificationsEnabled(next);
-      setStatusNote(
-        next ? 'Avisos internos activados en la aplicación.' : 'Avisos internos desactivados.'
-      );
-      return;
-    }
-
     if (notificationsEnabled && browserPermission === 'granted') {
       onToggleNotificationsEnabled(false);
       setStatusNote('Notificaciones silenciadas en MiCesta.');
       return;
     }
 
-    if (Notification.permission === 'granted') {
+    const result: PermissionStatusValue = await requestNotificationsPermissionNativeOrWeb();
+    setBrowserPermission(result);
+
+    if (result === 'granted') {
       onToggleNotificationsEnabled(true);
-      setStatusNote('Acceso a notificaciones activado.');
-      return;
-    }
-
-    if (Notification.permission === 'denied') {
-      setBrowserPermission('denied');
       setStatusNote(
-        'Las notificaciones están bloqueadas en el navegador. Actívalas en los permisos del sitio.'
+        '¡Notificaciones activadas! Recibirás avisos programados incluso con la app cerrada.'
       );
-      return;
-    }
-
-    try {
-      const result = await Notification.requestPermission();
-      setBrowserPermission(result);
-      if (result === 'granted') {
-        onToggleNotificationsEnabled(true);
-        setStatusNote('¡Notificaciones activadas! Recibirás avisos el día antes o cuando elijas.');
-        try {
-          new Notification('Notificaciones activadas en MiCesta', {
-            body: 'Ya puedes recibir alertas de tus próximas compras.',
-          });
-        } catch {
-          // Ignore notification constructor restriction
-        }
-      } else {
-        onToggleNotificationsEnabled(false);
-        setStatusNote('Permiso no concedido. Puedes volver a intentarlo cuando quieras.');
-      }
-    } catch {
-      setStatusNote('No se pudo solicitar el permiso de notificaciones en este contexto.');
+      await sendImmediateNotificationCrossPlatform(
+        'Notificaciones activadas en MiCesta',
+        'Ya puedes recibir alertas de tus próximas compras aunque cierres la app.'
+      );
+    } else if (result === 'denied') {
+      onToggleNotificationsEnabled(false);
+      setStatusNote(
+        'Las notificaciones están bloqueadas. Actívalas en Ajustes de Android o permisos del sitio.'
+      );
+    } else {
+      const next = !notificationsEnabled;
+      onToggleNotificationsEnabled(next);
+      setStatusNote(
+        next ? 'Avisos activados en MiCesta.' : 'Avisos desactivados.'
+      );
     }
   };
 
-  const handleTestNotification = () => {
+  const handleTestNotification = async () => {
     setStatusNote('');
-    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-      try {
-        new Notification('Prueba de alerta MiCesta', {
-          body: 'Así aparecerá tu recordatorio de compra.',
-        });
-        setStatusNote('Notificación de prueba enviada.');
-        return;
-      } catch {
-        // Fallback below
-      }
+    const sent = await sendImmediateNotificationCrossPlatform(
+      'Prueba de alerta MiCesta',
+      'Así aparecerá tu recordatorio de compra incluso con la app cerrada.'
+    );
+    if (sent) {
+      setStatusNote('Notificación de prueba enviada (se entregará en 1-2 segundos).');
+    } else {
+      setStatusNote('Concede primero el acceso a notificaciones arriba para enviar una prueba.');
     }
-    setStatusNote('Concede primero el acceso a notificaciones arriba para enviar una prueba.');
   };
 
   const permissionLabel =
@@ -450,6 +451,35 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <span>{messages.settings.replayTutorial}</span>
           </button>
         </section>
+
+        {/* Device Permissions Check Card (Internet, Location, Camera, Background Alerts) */}
+        {onOpenPermissionsModal && (
+          <section className="rounded-2xl bg-white dark:bg-[#171A21] border border-slate-200 dark:border-slate-800 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3.5">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 dark:bg-slate-800 text-emerald-900 dark:text-emerald-400 shrink-0">
+                <ShieldCheck className="w-5 h-5" />
+              </span>
+              <div>
+                <h2 className="text-base font-bold text-slate-900 dark:text-white font-display">
+                  Permisos de Internet, Ubicación y Cámara
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Revisa o concede en un paso el acceso a internet, GPS para ofertas cercanas, cámara y alertas.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              data-testid="settings-open-permissions-btn"
+              onClick={onOpenPermissionsModal}
+              className="min-h-[44px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-emerald-900 dark:hover:bg-emerald-950 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              <span>Revisar permisos</span>
+            </button>
+          </section>
+        )}
 
         {/* Appearance & Sorting Section */}
         <section className="rounded-2xl bg-white dark:bg-[#171A21] border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-5">

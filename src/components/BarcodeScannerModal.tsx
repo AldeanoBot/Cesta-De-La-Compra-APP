@@ -13,6 +13,12 @@ import {
 } from 'lucide-react';
 import { resolveProductEmoji } from '../utils/emojis';
 import {
+  canUseNativeCameraCapture,
+  captureNativePhotoDataUrl,
+  lookupBarcodeDirectlyInBrowser,
+  openProgressiveCameraStream,
+} from '../utils/nativeBridge';
+import {
   BARCODE_CATALOG,
   DEFAULT_PACK_OPTIONS,
   formatEuro,
@@ -127,6 +133,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [torchSupported, setTorchSupported] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
+  const [cameraAttempt, setCameraAttempt] = useState(0);
 
   const applyResultToEditor = useCallback((result: ScannedProductResult) => {
     setLookupResult(result);
@@ -214,11 +221,10 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
         return;
       }
 
-      // 4. Query real product from OpenFoodFacts / OpenBeautyFacts / OpenProductsFacts / UPCitemdb
+      // 4. Query real product from OpenFoodFacts / OpenBeautyFacts / OpenProductsFacts directly (APK & Web safe)
       try {
-        const resp = await fetch(`/api/barcode/${encodeURIComponent(clean)}`);
-        const data = await resp.json();
-        if (resp.ok && data.found) {
+        const data = await lookupBarcodeDirectlyInBrowser(clean);
+        if (data.found) {
           applyResultToEditor({
             barcode: clean,
             name: data.name || `Producto ${clean}`,
@@ -251,7 +257,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
           category: 'Despensa',
           notes: `Código: ${clean}`,
         });
-        setLookupMessage('Sin conexión para buscar en internet. Escribe nombre y precio.');
+        setLookupMessage('Código leído. Escribe el nombre y precio para guardarlo.');
       } finally {
         setIsLookingUp(false);
       }
@@ -276,23 +282,8 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
     setEditedPackUnit('Unidad');
 
     const startScanner = async () => {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        setCameraState('unavailable');
-        setCameraError(
-          'Este navegador no permite acceso directo a la cámara. Puedes subir una foto del código QR o de barras, o escribirlo abajo.'
-        );
-        return;
-      }
-
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: facingMode },
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
-          },
-          audio: false,
-        });
+        const stream = await openProgressiveCameraStream(facingMode);
         if (cancelled) {
           stream.getTracks().forEach((t) => t.stop());
           return;
@@ -369,7 +360,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
         if (!cancelled) {
           setCameraState('unavailable');
           setCameraError(
-            'No se pudo abrir la cámara (permiso denegado o sin cámara). Usa "Subir foto del QR / código" o escríbelo abajo.'
+            'No se pudo abrir el vídeo en directo. Usa "Hacer foto ahora" (cámara nativa) o sube una imagen de la galería.'
           );
         }
       }
@@ -381,7 +372,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
       cancelled = true;
       stopCamera();
     };
-  }, [isOpen, facingMode, resolveBarcode, stopCamera]);
+  }, [isOpen, facingMode, cameraAttempt, resolveBarcode, stopCamera]);
 
   const handleToggleTorch = async () => {
     const track = streamRef.current?.getVideoTracks()?.[0];
@@ -397,51 +388,65 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
     }
   };
 
+  const decodeBarcodeFromImageSrc = useCallback(
+    async (imgSrc: string, revokeAfter = false) => {
+      setIsLookingUp(true);
+      setLookupMessage('Leyendo QR o código de barras de la foto...');
+      try {
+        const img = new Image();
+        img.src = imgSrc;
+        await new Promise<void>((resolve, reject) => {
+          img.onload = () => resolve();
+          img.onerror = () => reject(new Error('No se pudo cargar la foto'));
+        });
+
+        if (window.BarcodeDetector) {
+          try {
+            const detector = new window.BarcodeDetector({
+              formats: SUPPORTED_SCAN_FORMATS,
+            });
+            const detected = await detector.detect(img);
+            const val = detected.find((c) => c.rawValue)?.rawValue;
+            if (val) {
+              if (revokeAfter) URL.revokeObjectURL(imgSrc);
+              await resolveBarcode(val);
+              return;
+            }
+          } catch {
+            // Fall through to ZXing
+          }
+        }
+
+        const { BrowserMultiFormatReader } = await import('@zxing/browser');
+        const reader = new BrowserMultiFormatReader();
+        const result = await reader.decodeFromImageElement(img);
+        if (revokeAfter) URL.revokeObjectURL(imgSrc);
+        if (result?.getText()) {
+          await resolveBarcode(result.getText());
+          return;
+        }
+        setLookupMessage('No se detectó QR ni código legible en esa foto. Acerca más la imagen.');
+      } catch {
+        setLookupMessage('No se pudo leer el código de la imagen. Prueba escribiéndolo abajo.');
+      } finally {
+        setIsLookingUp(false);
+      }
+    },
+    [resolveBarcode]
+  );
+
   const handlePhotoScan = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    setIsLookingUp(true);
-    setLookupMessage('Leyendo QR o código de barras de la foto...');
-    try {
-      const imgUrl = URL.createObjectURL(file);
-      const img = new Image();
-      img.src = imgUrl;
-      await new Promise<void>((resolve, reject) => {
-        img.onload = () => resolve();
-        img.onerror = () => reject(new Error('No se pudo cargar la foto'));
-      });
+    const imgUrl = URL.createObjectURL(file);
+    await decodeBarcodeFromImageSrc(imgUrl, true);
+  };
 
-      if (window.BarcodeDetector) {
-        try {
-          const detector = new window.BarcodeDetector({
-            formats: SUPPORTED_SCAN_FORMATS,
-          });
-          const detected = await detector.detect(img);
-          const val = detected.find((c) => c.rawValue)?.rawValue;
-          if (val) {
-            URL.revokeObjectURL(imgUrl);
-            await resolveBarcode(val);
-            return;
-          }
-        } catch {
-          // Fall through to ZXing
-        }
-      }
-
-      const { BrowserMultiFormatReader } = await import('@zxing/browser');
-      const reader = new BrowserMultiFormatReader();
-      const result = await reader.decodeFromImageElement(img);
-      URL.revokeObjectURL(imgUrl);
-      if (result?.getText()) {
-        await resolveBarcode(result.getText());
-        return;
-      }
-      setLookupMessage('No se detectó QR ni código legible en esa foto. Acerca más la imagen.');
-    } catch {
-      setLookupMessage('No se pudo leer el código de la imagen. Prueba escribiéndolo abajo.');
-    } finally {
-      setIsLookingUp(false);
+  const handleNativeCameraScan = async () => {
+    const dataUrl = await captureNativePhotoDataUrl('CAMERA');
+    if (dataUrl) {
+      await decodeBarcodeFromImageSrc(dataUrl, false);
     }
   };
 
@@ -570,56 +575,91 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
             )}
 
             {cameraState === 'unavailable' && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-5 text-center text-slate-200">
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 p-5 text-center text-slate-200">
                 <Camera className="w-8 h-8 text-emerald-400" />
                 <p className="text-xs leading-relaxed max-w-xs">{cameraError}</p>
+                <button
+                  type="button"
+                  data-testid="retry-camera-btn"
+                  onClick={() => {
+                    setCameraState('starting');
+                    setCameraAttempt((n) => n + 1);
+                  }}
+                  className="min-h-[36px] px-3.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white text-xs font-semibold flex items-center gap-1.5"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Reintentar cámara</span>
+                </button>
               </div>
             )}
           </div>
 
-          {/* Photo capture + manual QR/barcode search */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {/* Native camera capture + Gallery photo upload */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {canUseNativeCameraCapture() ? (
+              <button
+                type="button"
+                data-testid="scanner-take-photo-btn"
+                onClick={() => void handleNativeCameraScan()}
+                className="min-h-[44px] flex items-center justify-center gap-2 rounded-xl bg-emerald-900 hover:bg-emerald-950 text-white px-4 py-2.5 text-sm font-semibold transition-colors"
+              >
+                <Camera className="w-4 h-4" />
+                <span>Hacer foto ahora</span>
+              </button>
+            ) : (
+              <label className="min-h-[44px] flex items-center justify-center gap-2 rounded-xl bg-emerald-900 hover:bg-emerald-950 text-white px-4 py-2.5 text-sm font-semibold cursor-pointer transition-colors">
+                <Camera className="w-4 h-4" />
+                <span>Hacer foto ahora</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={handlePhotoScan}
+                  className="sr-only"
+                />
+              </label>
+            )}
+
             <label className="min-h-[44px] flex items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-4 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 cursor-pointer transition-colors">
               <Upload className="w-4 h-4 text-emerald-900 dark:text-emerald-400" />
-              <span>Subir foto del QR / código</span>
+              <span>Subir foto de galería</span>
               <input
                 type="file"
                 accept="image/*"
-                capture="environment"
                 onChange={handlePhotoScan}
                 className="sr-only"
               />
             </label>
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void resolveBarcode(manualCode);
-              }}
-              className="flex items-center gap-2"
-            >
-              <div className="relative flex-1">
-                <Keyboard className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={manualCode}
-                  onChange={(e) => setManualCode(e.target.value)}
-                  placeholder="Código o texto QR..."
-                  aria-label="Código QR o de barras manual"
-                  data-testid="scanner-manual-input"
-                  className="w-full min-h-[44px] pl-9 pr-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-900"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={!manualCode.trim() || isLookingUp}
-                data-testid="scanner-lookup-btn"
-                className="min-h-[44px] px-4 rounded-xl bg-emerald-900 text-white text-sm font-semibold hover:bg-emerald-950 disabled:opacity-40 whitespace-nowrap shrink-0"
-              >
-                Buscar
-              </button>
-            </form>
           </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void resolveBarcode(manualCode);
+            }}
+            className="flex items-center gap-2"
+          >
+            <div className="relative flex-1">
+              <Keyboard className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={manualCode}
+                onChange={(e) => setManualCode(e.target.value)}
+                placeholder="Código o texto QR..."
+                aria-label="Código QR o de barras manual"
+                data-testid="scanner-manual-input"
+                className="w-full min-h-[44px] pl-9 pr-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-900"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={!manualCode.trim() || isLookingUp}
+              data-testid="scanner-lookup-btn"
+              className="min-h-[44px] px-4 rounded-xl bg-emerald-900 text-white text-sm font-semibold hover:bg-emerald-950 disabled:opacity-40 whitespace-nowrap shrink-0"
+            >
+              Buscar
+            </button>
+          </form>
 
           {isLookingUp && (
             <div className="flex items-center gap-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 p-3.5 text-sm text-emerald-950 dark:text-emerald-200">

@@ -27,7 +27,7 @@ jobs:
 
       - name: Generar proyecto Android Capacitor
         run: |
-          npm install --no-save --legacy-peer-deps @capacitor/core@^6.1.2 @capacitor/cli@^6.1.2 @capacitor/android@^6.1.2 @capacitor/camera@^6.0.2 @capacitor/local-notifications@^6.1.0
+          npm install --no-save --legacy-peer-deps @capacitor/core@^6.1.2 @capacitor/cli@^6.1.2 @capacitor/android@^6.1.2 @capacitor/camera@^6.0.2 @capacitor/local-notifications@^6.1.0 @capacitor/geolocation@^6.0.1
           npx cap add android
           [ -f android-config/AndroidManifest.xml ] && cp android-config/AndroidManifest.xml android/app/src/main/AndroidManifest.xml || true
           [ -f android-config/variables.gradle ] && cp android-config/variables.gradle android/variables.gradle || true

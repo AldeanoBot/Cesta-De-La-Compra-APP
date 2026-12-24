@@ -25,6 +25,7 @@ import { type ProductSortOrder } from '../utils/appearance';
 import { resolveProductEmoji, stripLeadingEmoji } from '../utils/emojis';
 import { compressUploadedImage } from '../utils/imageUtils';
 import { formatTemplate, getMessages, type Messages } from '../utils/i18n';
+import { canUseNativeCameraCapture, captureNativePhotoDataUrl } from '../utils/nativeBridge';
 import {
   formatEuro,
   formatStoreShareText,
@@ -327,16 +328,8 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
     const hasCustomPhoto =
       Boolean(item.imageUrl) && (item.imageSource === 'upload' || item.imageSource === 'preset');
     const emoji = item.emoji || resolveProductEmoji(item.name, item.category);
-
-    return (
-      <label
-        className={`group relative ${sizeClass} rounded-xl overflow-hidden bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex items-center justify-center cursor-pointer shrink-0`}
-        title={
-          item.imageSource === 'upload'
-            ? messages.list.changePhotoQuick
-            : messages.list.uploadPhotoQuick
-        }
-      >
+    const thumbContent = (
+      <>
         {isUploading ? (
           <Loader2 className="w-5 h-5 animate-spin text-emerald-900 dark:text-emerald-400" />
         ) : hasCustomPhoto && item.imageUrl ? (
@@ -371,13 +364,48 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
             {emoji}
           </span>
         )}
-
         <span className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity absolute inset-0 bg-slate-900/45 text-white flex items-center justify-center">
           <Camera className="w-4 h-4" />
         </span>
+      </>
+    );
+
+    const titleText =
+      item.imageSource === 'upload'
+        ? messages.list.changePhotoQuick
+        : messages.list.uploadPhotoQuick;
+
+    if (canUseNativeCameraCapture()) {
+      return (
+        <button
+          type="button"
+          onClick={async () => {
+            setUploadingItemId(item.id);
+            const dataUrl = await captureNativePhotoDataUrl('PROMPT');
+            if (dataUrl) {
+              onImportItemImage(item.id, dataUrl);
+            }
+            setUploadingItemId(null);
+          }}
+          aria-label={`${messages.list.uploadPhotoQuick} ${item.name}`}
+          title={titleText}
+          className={`group relative ${sizeClass} rounded-xl overflow-hidden bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex items-center justify-center cursor-pointer shrink-0`}
+        >
+          {thumbContent}
+        </button>
+      );
+    }
+
+    return (
+      <label
+        className={`group relative ${sizeClass} rounded-xl overflow-hidden bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex items-center justify-center cursor-pointer shrink-0`}
+        title={titleText}
+      >
+        {thumbContent}
         <input
           type="file"
           accept="image/*"
+          capture="environment"
           aria-label={`${messages.list.uploadPhotoQuick} ${item.name}`}
           onChange={(e) => void handleDirectRowPhotoImport(item.id, e)}
           className="sr-only"

@@ -63,12 +63,28 @@ export function usePWAInstall() {
 
 export function useOnlineStatus() {
   const [isOnline, setIsOnline] = useState(
-    typeof navigator !== 'undefined' ? navigator.onLine : true
+    typeof navigator !== 'undefined' ? navigator.onLine !== false : true
   );
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
-    const handleOffline = () => setIsOnline(false);
+    const handleOffline = async () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        try {
+          const res = await fetch('https://world.openfoodfacts.org/api/v2/product/5449000000996.json?fields=code', {
+            method: 'HEAD',
+            cache: 'no-store',
+          });
+          if (res.ok || res.status < 500) {
+            setIsOnline(true);
+            return;
+          }
+        } catch {
+          // Confirmed offline
+        }
+      }
+      setIsOnline(false);
+    };
 
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);

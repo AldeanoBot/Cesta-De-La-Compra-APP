@@ -15,6 +15,7 @@ import {
 } from '../utils/emojis';
 import { compressUploadedImage } from '../utils/imageUtils';
 import { getMessages, type Messages } from '../utils/i18n';
+import { canUseNativeCameraCapture, captureNativePhotoDataUrl } from '../utils/nativeBridge';
 import {
   DEFAULT_PACK_OPTIONS,
   PRODUCT_CATEGORIES,
@@ -157,6 +158,17 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
     }
   };
 
+  const handleNativeCameraPhoto = async () => {
+    setFormError('');
+    const dataUrl = await captureNativePhotoDataUrl('CAMERA');
+    if (dataUrl) {
+      setImageUrl(dataUrl);
+      setImageSource('upload');
+    } else {
+      setFormError('No se pudo abrir la cámara del dispositivo.');
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedName = name.trim();
@@ -292,12 +304,35 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                     <span>{showEmojiPicker ? 'Ocultar emojis' : 'Elegir emoji'}</span>
                   </button>
 
+                  {canUseNativeCameraCapture() ? (
+                    <button
+                      type="button"
+                      data-testid="modal-take-photo-btn"
+                      onClick={() => void handleNativeCameraPhoto()}
+                      className="min-h-[36px] px-3 rounded-lg bg-emerald-900 hover:bg-emerald-950 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                    >
+                      <Camera className="w-3.5 h-3.5" />
+                      <span>Hacer foto</span>
+                    </button>
+                  ) : (
+                    <label
+                      data-testid="modal-take-photo-label"
+                      className="min-h-[36px] px-3 rounded-lg bg-emerald-900 hover:bg-emerald-950 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <Camera className="w-3.5 h-3.5" />
+                      <span>Hacer foto</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        onChange={handleUploadImage}
+                        className="sr-only"
+                      />
+                    </label>
+                  )}
+
                   <label className="min-h-[36px] px-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 flex items-center gap-1.5 cursor-pointer transition-colors">
-                    {imageUrl ? (
-                      <Camera className="w-3.5 h-3.5 text-emerald-900 dark:text-emerald-400" />
-                    ) : (
-                      <ImagePlus className="w-3.5 h-3.5 text-emerald-900 dark:text-emerald-400" />
-                    )}
+                    <ImagePlus className="w-3.5 h-3.5 text-emerald-900 dark:text-emerald-400" />
                     <span>{imageUrl ? messages.modal.changePhoto : messages.modal.importPhoto}</span>
                     <input
                       type="file"
