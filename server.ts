@@ -715,11 +715,11 @@ Este ZIP contiene el proyecto completo de **MiCesta** ya configurado con Capacit
 3. En GitHub, entra en la pestaña **Actions** -> **Compilar APK Android MiCesta** -> pulsa **Run workflow** (o haz push a \`main\`).
 4. En ~2 minutos descarga el archivo **MiCesta-Android-APK** (\`app-debug.apk\`) e instálalo en tu móvil Android.
 
-## Opción 2: Compilar el .APK en tu ordenador con Android Studio
+## Opción 2: Compilar el .APK en tu ordenador con Android Studio / Terminal (Windows 11)
 \`\`\`bash
-npm install
+npm install --legacy-peer-deps
 npm run build
-npm install --no-save @capacitor/core@^6.1.2 @capacitor/cli@^6.1.2 @capacitor/android@^6.1.2 @capacitor/camera@^6.0.2 @capacitor/local-notifications@^6.1.0
+npm install --no-save --legacy-peer-deps @capacitor/core@^6.1.2 @capacitor/cli@^6.1.2 @capacitor/android@^6.1.2 @capacitor/camera@^6.0.2 @capacitor/local-notifications@^6.1.0
 npx cap add android
 cp android-config/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
 cp android-config/variables.gradle android/variables.gradle

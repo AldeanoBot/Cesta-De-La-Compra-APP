@@ -18,19 +18,19 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: '17'
 
       - name: Instalar dependencias y compilar Web
         run: |
-          npm install
+          npm install --legacy-peer-deps
           npm run build
 
       - name: Generar proyecto Android Capacitor
         run: |
-          npm install --no-save @capacitor/core@^6.1.2 @capacitor/cli@^6.1.2 @capacitor/android@^6.1.2 @capacitor/camera@^6.0.2 @capacitor/local-notifications@^6.1.0
+          npm install --no-save --legacy-peer-deps @capacitor/core@^6.1.2 @capacitor/cli@^6.1.2 @capacitor/android@^6.1.2 @capacitor/camera@^6.0.2 @capacitor/local-notifications@^6.1.0
           npx cap add android
-          cp android-config/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
-          cp android-config/variables.gradle android/variables.gradle
+          [ -f android-config/AndroidManifest.xml ] && cp android-config/AndroidManifest.xml android/app/src/main/AndroidManifest.xml || true
+          [ -f android-config/variables.gradle ] && cp android-config/variables.gradle android/variables.gradle || true
           npx cap sync android
 
       - name: Compilar APK Debug
