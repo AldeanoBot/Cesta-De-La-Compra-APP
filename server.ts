@@ -761,6 +761,9 @@ Abre MiCesta en Google Chrome o en el navegador del móvil y entra en **Ajustes 
         if (!fs.existsSync(absDir)) return;
         for (const entry of fs.readdirSync(absDir, { withFileTypes: true })) {
           const entryRel = path.join(dirRel, entry.name);
+          if (entryRel === path.join('public', 'assets', 'aistudio')) {
+            continue;
+          }
           if (entry.isDirectory()) {
             addDirToZip(entryRel);
           } else if (!entry.name.endsWith('.test.ts')) {
